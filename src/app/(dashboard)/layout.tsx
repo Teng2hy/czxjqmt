@@ -1,0 +1,138 @@
+'use client';
+
+import React, { useState } from 'react';
+import { ConfigProvider, theme, Layout, Menu } from 'antd';
+import {
+  DashboardOutlined,
+  StockOutlined,
+  ApiOutlined,
+  ThunderboltOutlined,
+  LineChartOutlined,
+  ExperimentOutlined,
+  OrderedListOutlined,
+  PieChartOutlined,
+  SafetyCertificateOutlined,
+  FileTextOutlined,
+  SettingOutlined,
+} from '@ant-design/icons';
+import { usePathname, useRouter } from 'next/navigation';
+import zhCN from 'antd/locale/zh_CN';
+
+const { Sider, Content, Header } = Layout;
+
+const menuItems = [
+  { key: '/dashboard', icon: <DashboardOutlined />, label: '控制台' },
+  { key: '/dashboard/exchanges', icon: <StockOutlined />, label: '交易所' },
+  { key: '/dashboard/strategies', icon: <ThunderboltOutlined />, label: '策略管理' },
+  { key: '/dashboard/backtest', icon: <LineChartOutlined />, label: '回测系统' },
+  { key: '/dashboard/paper', icon: <ExperimentOutlined />, label: '模拟盘' },
+  { key: '/dashboard/orders', icon: <OrderedListOutlined />, label: '订单管理' },
+  { key: '/dashboard/positions', icon: <PieChartOutlined />, label: '持仓管理' },
+  { key: '/dashboard/risk', icon: <SafetyCertificateOutlined />, label: '风控中心' },
+  { key: '/dashboard/logs', icon: <FileTextOutlined />, label: '日志审计' },
+  { key: '/dashboard/settings', icon: <SettingOutlined />, label: '系统设置' },
+];
+
+export default function DashboardLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const [collapsed, setCollapsed] = useState(false);
+  const pathname = usePathname();
+  const router = useRouter();
+
+  return (
+    <ConfigProvider
+      locale={zhCN}
+      theme={{
+        algorithm: theme.darkAlgorithm,
+        token: {
+          colorPrimary: '#1677ff',
+          borderRadius: 6,
+          fontSize: 14,
+        },
+        components: {
+          Layout: {
+            siderBg: '#0a1628',
+            headerBg: '#0d1b2a',
+            bodyBg: '#0f1923',
+          },
+          Menu: {
+            darkItemBg: '#0a1628',
+            darkSubMenuItemBg: '#061020',
+          },
+        },
+      }}
+    >
+      <Layout style={{ minHeight: '100vh' }}>
+        <Sider
+          collapsible
+          collapsed={collapsed}
+          onCollapse={setCollapsed}
+          width={220}
+          style={{
+            borderRight: '1px solid rgba(255,255,255,0.06)',
+          }}
+        >
+          <div
+            style={{
+              height: 64,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderBottom: '1px solid rgba(255,255,255,0.06)',
+            }}
+          >
+            <ApiOutlined style={{ fontSize: 24, color: '#1677ff', marginRight: collapsed ? 0 : 10 }} />
+            {!collapsed && (
+              <span style={{ color: '#e0e0e0', fontSize: 16, fontWeight: 700, letterSpacing: 2 }}>
+                玄鲸量化
+              </span>
+            )}
+          </div>
+          <Menu
+            theme="dark"
+            mode="inline"
+            selectedKeys={[pathname]}
+            items={menuItems}
+            onClick={({ key }) => router.push(key)}
+            style={{ border: 'none', marginTop: 8 }}
+          />
+        </Sider>
+        <Layout>
+          <Header
+            style={{
+              padding: '0 24px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              borderBottom: '1px solid rgba(255,255,255,0.06)',
+              height: 64,
+            }}
+          >
+            <div style={{ color: '#a0aec0', fontSize: 13 }}>
+              玄鲸量化交易系统 V1 — 专业级多交易所自动量化交易平台
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <span style={{ color: '#52c41a', fontSize: 12 }}>
+                ● 系统运行中
+              </span>
+              <span style={{ color: '#a0aec0', fontSize: 12 }}>
+                实盘模式: 关闭
+              </span>
+            </div>
+          </Header>
+          <Content
+            style={{
+              padding: 24,
+              overflow: 'auto',
+            }}
+          >
+            {children}
+          </Content>
+        </Layout>
+      </Layout>
+    </ConfigProvider>
+  );
+}

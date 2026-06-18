@@ -1,0 +1,288 @@
+// ============================================================
+// 玄鲸量化交易系统 - 核心类型定义
+// ============================================================
+
+// --- 交易所相关 ---
+export type ExchangeSlug = 'gate' | 'binance' | 'okx' | string;
+export type MarketType = 'spot' | 'swap'; // 现货 / USDT永续合约
+export type AccountMode = 'testnet' | 'live';
+
+export interface ExchangeConfig {
+  slug: ExchangeSlug;
+  name: string;
+  supportsSpot: boolean;
+  supportsSwap: boolean;
+  rateLimit: number;
+}
+
+// --- 账户与API Key ---
+export interface Account {
+  id: string;
+  name: string;
+  exchange_id: string;
+  mode: AccountMode;
+  is_active: boolean;
+  balance_json: Record<string, number> | null;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface ApiKeyCreateInput {
+  account_id: string;
+  label: string;
+  api_key: string;
+  api_secret: string;
+}
+
+export interface ApiKeyDisplay {
+  id: string;
+  account_id: string;
+  label: string;
+  key_mask: string;
+  is_valid: boolean;
+  last_validated_at: string | null;
+  created_at: string;
+}
+
+// --- 行情数据 ---
+export type Timeframe = '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d' | '1w';
+
+export interface Kline {
+  id: number;
+  exchange_slug: string;
+  symbol: string;
+  timeframe: Timeframe;
+  open_time: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume: string;
+}
+
+export interface Ticker {
+  symbol: string;
+  last: number;
+  bid: number;
+  ask: number;
+  high24h: number;
+  low24h: number;
+  volume24h: number;
+  change24h: number;
+}
+
+// --- 策略管理 ---
+export type StrategyType = 'grid' | 'macd' | 'rsi' | 'bollinger' | 'custom';
+export type StrategyStatus = 'draft' | 'running' | 'paused' | 'stopped' | 'error';
+
+export interface Strategy {
+  id: string;
+  name: string;
+  description: string | null;
+  type: StrategyType;
+  version: number;
+  params_json: Record<string, unknown> | null;
+  code: string | null;
+  is_active: boolean;
+  status: StrategyStatus;
+  account_id: string | null;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface StrategyVersion {
+  id: string;
+  strategy_id: string;
+  version: number;
+  params_json: Record<string, unknown> | null;
+  code: string | null;
+  change_note: string | null;
+  created_at: string;
+}
+
+export interface StrategyTemplate {
+  type: StrategyType;
+  name: string;
+  description: string;
+  defaultParams: Record<string, unknown>;
+  paramSchema: ParamField[];
+}
+
+export interface ParamField {
+  key: string;
+  label: string;
+  type: 'number' | 'string' | 'boolean' | 'select';
+  default: unknown;
+  required: boolean;
+  options?: { label: string; value: string }[];
+}
+
+// --- 订单意图 ---
+export type OrderSide = 'buy' | 'sell';
+export type OrderType = 'market' | 'limit';
+export type RiskStatus = 'pending' | 'approved' | 'rejected';
+
+export interface OrderIntent {
+  id: string;
+  strategy_id: string;
+  account_id: string;
+  symbol: string;
+  side: OrderSide;
+  order_type: OrderType;
+  quantity: string;
+  price: string | null;
+  risk_status: RiskStatus;
+  risk_reason: string | null;
+  created_at: string;
+}
+
+// --- 订单 ---
+export type OrderStatus = 'created' | 'submitted' | 'partial' | 'filled' | 'cancelled' | 'failed';
+
+export interface Order {
+  id: string;
+  intent_id: string | null;
+  strategy_id: string;
+  account_id: string;
+  exchange_order_id: string | null;
+  symbol: string;
+  side: OrderSide;
+  order_type: OrderType;
+  quantity: string;
+  price: string | null;
+  filled_quantity: string;
+  avg_fill_price: string | null;
+  fee: string | null;
+  status: OrderStatus;
+  error_message: string | null;
+  is_paper: boolean;
+  created_at: string;
+  updated_at: string | null;
+}
+
+// --- 持仓 ---
+export type PositionSide = 'long' | 'short';
+
+export interface Position {
+  id: string;
+  account_id: string;
+  strategy_id: string | null;
+  symbol: string;
+  side: PositionSide;
+  quantity: string;
+  entry_price: string;
+  mark_price: string | null;
+  unrealized_pnl: string | null;
+  leverage: number;
+  is_paper: boolean;
+  opened_at: string;
+  updated_at: string | null;
+}
+
+// --- 风控 ---
+export type RiskLevel = 'account' | 'exchange' | 'strategy' | 'symbol' | 'order';
+export type RiskRuleType = 'max_position' | 'max_loss' | 'max_order_size' | 'daily_limit' | 'max_drawdown' | 'concentration_limit';
+export type RiskAction = 'reject' | 'warn' | 'circuit_break';
+export type RiskSeverity = 'info' | 'warning' | 'critical';
+
+export interface RiskRule {
+  id: string;
+  level: RiskLevel;
+  target_id: string | null;
+  rule_type: RiskRuleType;
+  threshold: string;
+  action: RiskAction;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface RiskEvent {
+  id: string;
+  rule_id: string | null;
+  intent_id: string | null;
+  level: RiskLevel;
+  severity: RiskSeverity;
+  message: string;
+  detail_json: Record<string, unknown> | null;
+  created_at: string;
+}
+
+// --- 回测 ---
+export type BacktestStatus = 'pending' | 'running' | 'completed' | 'failed';
+
+export interface BacktestResult {
+  id: string;
+  strategy_id: string;
+  symbol: string;
+  timeframe: Timeframe;
+  start_date: string;
+  end_date: string;
+  initial_capital: string;
+  final_capital: string;
+  total_return: string | null;
+  max_drawdown: string | null;
+  win_rate: string | null;
+  profit_factor: string | null;
+  sharpe_ratio: string | null;
+  total_trades: number | null;
+  params_json: Record<string, unknown> | null;
+  status: BacktestStatus;
+  created_at: string;
+}
+
+export interface BacktestRequest {
+  strategy_id: string;
+  symbol: string;
+  timeframe: Timeframe;
+  start_date: string;
+  end_date: string;
+  initial_capital: number;
+  params?: Record<string, unknown>;
+}
+
+// --- 模拟盘 ---
+export interface PaperOrderRequest {
+  strategy_id: string;
+  symbol: string;
+  side: OrderSide;
+  order_type: OrderType;
+  quantity: number;
+  price?: number;
+}
+
+// --- 审计日志 ---
+export interface AuditLog {
+  id: number;
+  action: string;
+  actor: string | null;
+  resource_type: string | null;
+  resource_id: string | null;
+  detail_json: Record<string, unknown> | null;
+  ip_address: string | null;
+  created_at: string;
+}
+
+// --- Dashboard ---
+export interface DashboardStats {
+  activeStrategies: number;
+  openPositions: number;
+  totalPnl: number;
+  todayOrders: number;
+  riskAlerts: number;
+  paperPnl: number;
+}
+
+// --- 通用 ---
+export interface PaginatedResponse<T> {
+  data: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface ApiResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
