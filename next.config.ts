@@ -1,9 +1,21 @@
 import type { NextConfig } from 'next';
 
+const API_PORT = process.env.API_PORT || '8000';
+const API_BASE = `http://localhost:${API_PORT}`;
+
 const nextConfig: NextConfig = {
-  // outputFileTracingRoot: path.resolve(__dirname, '../../'),  // Uncomment and add 'import path from "path"' if needed
-  /* config options here */
-  allowedDevOrigins: ['*.dev.coze.site'],
+  async rewrites() {
+    return [
+      {
+        source: '/api/:path*',
+        destination: `${API_BASE}/api/:path*`,
+      },
+      {
+        source: '/health',
+        destination: `${API_BASE}/health`,
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {

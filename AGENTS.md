@@ -4,96 +4,94 @@
 
 玄鲸量化交易系统 V1 — 专业级多交易所加密货币自动量化交易平台。
 
-### 核心原则
-1. **策略层不关心交易所差异** — 统一通过 `IExchangeAdapter` 接口交互
-2. **所有交易必须经过风控** — `evaluateRisk()` 在订单提交前强制校验
-3. **实盘默认关闭** — Account mode 默认 testnet，需显式开启 live
-4. **API Key 加密存储** — AES-256-CBC，不明文显示，只展示掩码
+### 架构
+- **后端**: Python FastAPI + SQLAlchemy 2.0 + asyncpg
+- **前端**: React 19 + TypeScript + Ant Design 5 + Next.js 16
+- **数据库**: PostgreSQL (Supabase)
+- **包管理**: pnpm (前端), pip (后端)
 
-### 版本技术栈
-- **Framework**: Next.js 16 (App Router)
-- **Core**: React 19
-- **Language**: TypeScript 5
-- **UI 组件**: Ant Design 5
-- **Styling**: Tailwind CSS 4 + Ant Design Token
-- **Database**: Supabase (PostgreSQL)
-- **包管理**: pnpm（严禁 npm/yarn）
+### 核心原则
+1. **策略层不关心交易所差异** — 统一通过 `ExchangeAdapter` 接口交互
+2. **所有交易必须经过风控** — `evaluate_risk()` 在订单提交前强制校验
+3. **实盘默认关闭** — Account mode 默认 testnet，需显式开启 live
+4. **API Key 加密存储** — AES-256-GCM，不明文显示，只展示掩码
 
 ## 目录结构
 
 ```
-├── src/
+├── backend/                     # Python FastAPI 后端
 │   ├── app/
-│   │   ├── api/                     # 后端 API 路由
-│   │   │   ├── dashboard/           # 控制台数据
-│   │   │   ├── exchanges/           # 交易所 CRUD
-│   │   │   ├── accounts/            # 账户 & API Key 管理
-│   │   │   ├── market/              # 行情数据
-│   │   │   ├── strategies/          # 策略 CRUD + 版本 + 模板
-│   │   │   ├── orders/              # 订单管理
-│   │   │   ├── positions/           # 持仓管理
-│   │   │   ├── risk/                # 风控规则 & 事件
-│   │   │   ├── backtest/            # 回测系统
-│   │   │   ├── paper/               # 模拟盘
-│   │   │   └── logs/                # 审计日志
-│   │   ├── (dashboard)/             # 前端页面（带侧边栏布局）
-│   │   │   ├── layout.tsx           # 侧边栏 + Ant Design Provider
-│   │   │   └── dashboard/           # 9个子页面
-│   │   └── layout.tsx               # 根布局
-│   ├── lib/
-│   │   ├── exchange/                # 交易所适配层
-│   │   │   ├── base.ts              # IExchangeAdapter 接口定义
-│   │   │   └── gate.ts              # Gate 交易所适配器 (ccxt)
-│   │   ├── risk/                    # 风控引擎
-│   │   │   └── engine.ts            # 五层风控评估
-│   │   ├── order/                   # 订单状态机
-│   │   │   └── state-machine.ts     # 状态转换验证
-│   │   ├── backtest/                # 回测引擎
-│   │   │   └── engine.ts            # K线回测 + 统计指标
-│   │   ├── paper/                   # 模拟盘
-│   │   │   └── broker.ts            # PaperBroker
-│   │   ├── strategy/                # 策略模板
-│   │   │   └── templates.ts         # 参数化模板定义
-│   │   ├── crypto.ts                # API Key 加密/解密/掩码
-│   │   ├── db.ts                    # Supabase 客户端封装
-│   │   └── api-utils.ts             # API 响应工具
-│   ├── storage/database/            # Supabase 数据库
-│   │   ├── supabase-client.ts       # 客户端初始化
-│   │   └── shared/schema.ts         # Drizzle 表定义
-│   └── types/
-│       └── index.ts                 # 全局类型定义
+│   │   ├── api/                 # API 路由 (13个端点)
+│   │   ├── core/                # 配置、安全、加密
+│   │   ├── db/                  # 数据库连接
+│   │   ├── models/              # SQLAlchemy ORM 模型 (13张表)
+│   │   ├── schemas/             # Pydantic v2 请求/响应模型
+│   │   ├── exchanges/           # 交易所适配器 (ccxt)
+│   │   ├── strategies/          # 策略引擎与模板
+│   │   ├── risk/                # 风控引擎 (5层)
+│   │   ├── execution/           # 执行引擎
+│   │   ├── backtest/            # 回测引擎
+│   │   ├── paper/               # 模拟盘 PaperBroker
+│   │   ├── workers/             # Celery Worker
+│   │   └── services/            # 业务逻辑
+│   ├── alembic/                 # 数据库迁移
+│   ├── main.py                  # FastAPI 入口
+│   └── requirements.txt
+├── src/                         # Next.js 前端
+│   ├── app/
+│   │   ├── (dashboard)/         # 带侧边栏布局页面
+│   │   │   └── dashboard/       # 9个子页面
+│   │   └── layout.tsx
+│   ├── components/              # UI 组件
+│   └── server.ts               # 自定义服务器 (含API代理)
+├── scripts/                     # 启动/构建脚本
+└── .coze                        # 项目配置
 ```
 
-## 数据库表清单（15张表）
+## 数据库表清单（13张表）
 
-| 表名 | 用途 |
-|------|------|
-| exchanges | 交易所配置 |
-| accounts | 交易账户 |
-| api_keys | 加密API密钥 |
-| klines | 历史K线数据 |
-| strategies | 策略定义 |
-| strategy_versions | 策略版本历史 |
-| order_intents | 订单意图（风控前） |
-| orders | 实际订单 |
-| positions | 持仓 |
-| risk_rules | 风控规则 |
-| risk_events | 风控事件 |
-| backtest_results | 回测结果 |
-| audit_logs | 审计日志 |
+| 表名 | 用途 | 模型文件 |
+|------|------|----------|
+| exchanges | 交易所配置 | models/exchange.py |
+| accounts | 交易账户 | models/account.py |
+| api_keys | 加密API密钥 | models/account.py |
+| klines | 历史K线数据 | models/kline.py |
+| strategies | 策略定义 | models/strategy.py |
+| strategy_versions | 策略版本历史 | models/strategy.py |
+| order_intents | 订单意图（风控前） | models/order.py |
+| orders | 实际订单 | models/order.py |
+| positions | 持仓 | models/position.py |
+| risk_rules | 风控规则 | models/risk.py |
+| risk_events | 风控事件 | models/risk.py |
+| backtest_results | 回测结果 | models/backtest.py |
+| audit_logs | 审计日志 | models/audit.py |
 
 ## 构建和测试命令
 
-- 开发：`pnpm run dev`
-- 构建：`pnpm run build`
-- 类型检查：`pnpm ts-check`
-- Lint：`pnpm lint`
+- 前端开发: `pnpm run dev`
+- 后端开发: `cd backend && python3 -m uvicorn main:app --port 8000 --reload`
+- 前端构建: `pnpm run build`
+- 类型检查: `pnpm ts-check`
+- Lint: `pnpm lint`
+- Python语法检查: `cd backend && python3 -c "from main import app; print('OK')"`
 
 ## 编码规范
 
+### 后端 (Python)
+- Python 3.12+，严格类型注解
+- SQLAlchemy 2.0 Mapped 类型
+- Pydantic v2 model_validate/model_dump
+- snake_case 全局
+- async/await 异步数据库操作
+- API 路由必须处理 {data, error}
+
+### 前端 (TypeScript)
 - 严格 TypeScript，禁止隐式 any
-- snake_case 数据库字段名（Supabase SDK 直接使用列名）
-- API 路由必须检查 `{ data, error }` 并处理错误
-- `.delete()` / `.update()` 必须带 filter
-- 前端组件统一使用 `'use client'` + Ant Design
-- 状态管理使用 useState + fetch，暂无全局状态库
+- 统一使用 'use client' + Ant Design
+- 状态管理使用 useState + fetch
+- API 调用统一通过 /api/* 前缀（服务器代理到 FastAPI:8000）
+
+## API 代理
+
+前端 `server.ts` 将 `/api/*` 请求代理到 `http://127.0.0.1:{API_PORT}` (默认8000)
+Next.js rewrites 作为备用代理方案

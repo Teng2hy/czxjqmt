@@ -1,0 +1,30 @@
+"""API router aggregation."""
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from .dashboard import router as dashboard_router
+from .exchanges import router as exchanges_router
+from .accounts import router as accounts_router
+from .market import router as market_router
+from .strategies import router as strategies_router
+from .orders import router as orders_router
+from .positions import router as positions_router
+from .risk import router as risk_router
+from .backtest import router as backtest_router
+from .paper import router as paper_router
+from .logs import router as logs_router
+
+api_router = APIRouter(prefix="/api")
+
+api_router.include_router(dashboard_router, tags=["dashboard"])
+api_router.include_router(exchanges_router, tags=["exchanges"])
+api_router.include_router(accounts_router, tags=["accounts"])
+api_router.include_router(market_router, tags=["market"])
+api_router.include_router(strategies_router, tags=["strategies"])
+api_router.include_router(orders_router, tags=["orders"])
+api_router.include_router(positions_router, tags=["positions"])
+api_router.include_router(risk_router, tags=["risk"])
+api_router.include_router(backtest_router, tags=["backtest"])
+api_router.include_router(paper_router, tags=["paper"])
+api_router.include_router(logs_router, tags=["logs"])
