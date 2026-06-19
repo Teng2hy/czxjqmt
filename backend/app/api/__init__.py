@@ -21,6 +21,9 @@ from .guard import router as guard_router
 from .ws_market import router as ws_market_router
 from .alerting import router as alerting_router
 from .performance import router as performance_router
+from .strategy_editor import router as strategy_editor_router
+from .strategy_market import router as strategy_market_router
+from .notifications_api import router as notifications_router
 
 api_router = APIRouter(prefix="/api")
 
@@ -42,3 +45,6 @@ api_router.include_router(guard_router, tags=["guard"])
 api_router.include_router(ws_market_router, tags=["market-websocket"])
 api_router.include_router(alerting_router, tags=["alerting"])
 api_router.include_router(performance_router, tags=["performance"])
+api_router.include_router(strategy_editor_router, tags=["strategy-editor"])
+api_router.include_router(strategy_market_router, tags=["strategy-market"])
+api_router.include_router(notifications_router, tags=["notifications"])

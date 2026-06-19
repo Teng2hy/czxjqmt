@@ -86,7 +86,7 @@ export interface Ticker {
 
 // --- 策略管理 ---
 export type StrategyType = 'grid' | 'macd' | 'rsi' | 'bollinger' | 'ma_cross' | 'trend_pullback_vwap_atr' | 'custom';
-export type StrategyStatus = 'draft' | 'running' | 'paused' | 'stopped' | 'error';
+export type StrategyStatus = 'draft' | 'running' | 'paused' | 'stopped' | 'error' | 'published';
 
 export interface Strategy {
   id: string;
@@ -722,4 +722,44 @@ export interface LiveTradingStatus {
     max_position_pct: number;
     max_drawdown_auto_pause: number;
   };
+}
+
+// --- 策略编辑器 ---
+export interface StrategySyntaxCheck {
+  valid: boolean;
+  errors: { line: number; col: number; message: string; severity: 'error' | 'warning' }[];
+}
+
+export interface StrategyValidation {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+// --- 通知系统 ---
+export interface NotificationItem {
+  id: string;
+  type: 'trade' | 'risk' | 'strategy' | 'system';
+  level: 'info' | 'warning' | 'error' | 'critical';
+  title: string;
+  message: string;
+  read: boolean;
+  created_at: string;
+}
+
+export interface NotificationChannel {
+  id: string;
+  type: 'in_app' | 'email' | 'webhook';
+  name: string;
+  enabled: boolean;
+  config: Record<string, unknown>;
+}
+
+export interface NotificationPreference {
+  event_type: string;
+  channels: string[];
+  enabled: boolean;
+  quiet_hours_start?: string;
+  quiet_hours_end?: string;
+  rate_limit_per_hour?: number;
 }

@@ -1,292 +1,219 @@
 'use client';
 
-import React, { useEffect, useState, useCallback, useRef } from 'react';
-import {
-  Card, Typography, Select, Space, Button, Statistic, Row, Col, Tag,
-  message,
-} from 'antd';
-import {
-  ReloadOutlined, CaretUpOutlined, CaretDownOutlined,
-} from '@ant-design/icons';
-import type { Ticker, Kline } from '@/types';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Card, Row, Col, Tag, Button, Input, Select, Space, Modal, Statistic, Empty, Spin, Typography, Divider } from 'antd';
+import { SearchOutlined, DownloadOutlined } from '@ant-design/icons';
 import { get, post } from '@/lib/api-client';
+import { useUpDownColors } from '@/components/ThemeProvider';
 
-const { Title } = Typography;
+const { Title, Text, Paragraph } = Typography;
 
-const SYMBOLS = [
-  'BTC/USDT', 'ETH/USDT', 'SOL/USDT', 'DOGE/USDT',
-  'XRP/USDT', 'ADA/USDT', 'AVAX/USDT', 'DOT/USDT',
-];
+interface MarketStrategy {
+  id: string;
+  name: string;
+  type: string;
+  status: string;
+  description?: string;
+  return_pct?: number;
+  win_rate?: number;
+  max_drawdown_pct?: number;
+  subscriber_count?: number;
+  tags?: string[];
+  author?: string;
+  created_at?: string;
+}
 
-const TIMEFRAMES = [
-  { value: '1m', label: '1分钟' },
-  { value: '5m', label: '5分钟' },
-  { value: '15m', label: '15分钟' },
-  { value: '1h', label: '1小时' },
-  { value: '4h', label: '4小时' },
-  { value: '1d', label: '1天' },
-];
+const TYPE_COLORS: Record<string, string> = {
+  grid: 'cyan',
+  macd: 'blue',
+  rsi: 'orange',
+  bollinger: 'purple',
+  ma_cross: 'green',
+  trend_pullback_vwap_atr: 'gold',
+  custom: 'default',
+};
 
-export default function MarketPage() {
-  const [symbol, setSymbol] = useState('BTC/USDT');
-  const [timeframe, setTimeframe] = useState('1h');
-  const [ticker, setTicker] = useState<Ticker | null>(null);
-  const [klines, setKlines] = useState<Kline[]>([]);
+const TYPE_LABELS: Record<string, string> = {
+  grid: '网格策略',
+  macd: 'MACD策略',
+  rsi: 'RSI策略',
+  bollinger: '布林带策略',
+  ma_cross: '均线交叉',
+  trend_pullback_vwap_atr: '趋势回踩VWAP ATR',
+  custom: '自定义策略',
+};
+
+export default function StrategyMarketPage() {
+  const [strategies, setStrategies] = useState<MarketStrategy[]>([]);
   const [loading, setLoading] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState<string | undefined>(undefined);
+  const [sortBy, setSortBy] = useState<string>('latest');
+  const [detailModal, setDetailModal] = useState<MarketStrategy | null>(null);
+  const [subscribing, setSubscribing] = useState(false);
+  const { upColor, downColor } = useUpDownColors();
 
-  const fetchTicker = useCallback(async () => {
-    const res = await get<Ticker>(`/market/ticker?exchange_slug=gate&symbol=${encodeURIComponent(symbol)}`);
-    if (res.success && res.data) {
-      setTicker(res.data);
-    }
-  }, [symbol]);
-
-  const fetchKlines = useCallback(async () => {
+  const fetchStrategies = useCallback(async () => {
     setLoading(true);
-    const res = await get<Kline[]>(
-      `/market/klines?exchange_slug=gate&symbol=${encodeURIComponent(symbol)}&timeframe=${timeframe}&limit=200`
-    );
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (typeFilter) params.set('type', typeFilter);
+    params.set('sort', sortBy);
+    const res = await get<MarketStrategy[]>(`/strategy-market?${params.toString()}`);
     if (res.success && res.data) {
-      setKlines(res.data);
-      drawChart(res.data);
+      setStrategies(Array.isArray(res.data) ? res.data : []);
     }
     setLoading(false);
-  }, [symbol, timeframe]);
+  }, [search, typeFilter, sortBy]);
 
-  useEffect(() => { fetchTicker(); }, [fetchTicker]);
-  useEffect(() => { fetchKlines(); }, [fetchKlines]);
+  useEffect(() => { fetchStrategies(); }, [fetchStrategies]);
 
-  // Auto-refresh ticker
-  useEffect(() => {
-    const timer = setInterval(fetchTicker, 5000);
-    return () => clearInterval(timer);
-  }, [fetchTicker]);
-
-  const drawChart = (data: Kline[]) => {
-    const canvas = canvasRef.current;
-    if (!canvas || data.length === 0) return;
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.scale(dpr, dpr);
-
-    const width = rect.width;
-    const height = rect.height;
-    const padding = { top: 20, right: 60, bottom: 30, left: 10 };
-    const chartW = width - padding.left - padding.right;
-    const chartH = height - padding.top - padding.bottom;
-
-    // Clear
-    ctx.clearRect(0, 0, width, height);
-
-    // Calculate price range
-    const closes = data.map(k => parseFloat(k.close));
-    const highs = data.map(k => parseFloat(k.high));
-    const lows = data.map(k => parseFloat(k.low));
-    const volumes = data.map(k => parseFloat(k.volume));
-
-    const maxPrice = Math.max(...highs);
-    const minPrice = Math.min(...lows);
-    const priceRange = maxPrice - minPrice || 1;
-    const maxVol = Math.max(...volumes) || 1;
-
-    const barWidth = chartW / data.length;
-
-    // Draw grid lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= 4; i++) {
-      const y = padding.top + (chartH * i) / 4;
-      ctx.beginPath();
-      ctx.moveTo(padding.left, y);
-      ctx.lineTo(width - padding.right, y);
-      ctx.stroke();
-
-      // Price labels
-      const price = maxPrice - (priceRange * i) / 4;
-      ctx.fillStyle = '#8c8c8c';
-      ctx.font = '11px monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText(price.toFixed(2), width - padding.right + 5, y + 4);
-    }
-
-    // Draw candlesticks
-    data.forEach((k, i) => {
-      const x = padding.left + i * barWidth + barWidth / 2;
-      const open = parseFloat(k.open);
-      const close = parseFloat(k.close);
-      const high = parseFloat(k.high);
-      const low = parseFloat(k.low);
-      const vol = parseFloat(k.volume);
-
-      const isUp = close >= open;
-      const color = isUp ? '#52c41a' : '#ff4d4f';
-
-      // Volume bar
-      const volH = (vol / maxVol) * chartH * 0.15;
-      ctx.fillStyle = isUp ? 'rgba(82,196,26,0.15)' : 'rgba(255,77,79,0.15)';
-      ctx.fillRect(x - barWidth * 0.4, padding.top + chartH - volH, barWidth * 0.8, volH);
-
-      // Wick
-      const highY = padding.top + ((maxPrice - high) / priceRange) * chartH;
-      const lowY = padding.top + ((maxPrice - low) / priceRange) * chartH;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x, highY);
-      ctx.lineTo(x, lowY);
-      ctx.stroke();
-
-      // Body
-      const bodyTop = padding.top + ((maxPrice - Math.max(open, close)) / priceRange) * chartH;
-      const bodyBottom = padding.top + ((maxPrice - Math.min(open, close)) / priceRange) * chartH;
-      const bodyHeight = Math.max(bodyBottom - bodyTop, 1);
-      ctx.fillStyle = color;
-      ctx.fillRect(x - barWidth * 0.35, bodyTop, barWidth * 0.7, bodyHeight);
-    });
-
-    // Draw MA20 line
-    if (closes.length >= 20) {
-      ctx.strokeStyle = '#faad14';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      let started = false;
-      for (let i = 19; i < closes.length; i++) {
-        const ma20 = closes.slice(i - 19, i + 1).reduce((a, b) => a + b, 0) / 20;
-        const x = padding.left + i * barWidth + barWidth / 2;
-        const y = padding.top + ((maxPrice - ma20) / priceRange) * chartH;
-        if (!started) {
-          ctx.moveTo(x, y);
-          started = true;
-        } else {
-          ctx.lineTo(x, y);
-        }
-      }
-      ctx.stroke();
-    }
-  };
-
-  const handleFetchNewKlines = async () => {
-    setLoading(true);
-    const res = await post('/market/klines/fetch', {
-      exchange_slug: 'gate',
-      symbol,
-      timeframe,
-      limit: 200,
-    });
+  const handleSubscribe = async (strategyId: string) => {
+    setSubscribing(true);
+    const res = await post('/strategy-market/subscribe', { strategy_id: strategyId });
     if (res.success) {
-      message.success('K线数据已更新');
-      fetchKlines();
+      setDetailModal(null);
+      fetchStrategies();
     }
-    setLoading(false);
+    setSubscribing(false);
   };
-
-  const changePct = ticker?.change24h || 0;
-  const isUp = changePct >= 0;
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
-        <Title level={4} style={{ color: '#e0e0e0', margin: 0 }}>行情数据</Title>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+        <Title level={4} style={{ margin: 0, color: '#e0e0e0' }}>策略市场</Title>
         <Space>
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => { fetchTicker(); fetchKlines(); }}
-          >
-            刷新
-          </Button>
+          <Input
+            prefix={<SearchOutlined />}
+            placeholder="搜索策略"
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            style={{ width: 200, background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.15)' }}
+            allowClear
+          />
+          <Select
+            placeholder="策略类型"
+            value={typeFilter}
+            onChange={setTypeFilter}
+            allowClear
+            style={{ width: 140 }}
+            options={Object.entries(TYPE_LABELS).map(([k, v]) => ({ value: k, label: v }))}
+          />
+          <Select
+            value={sortBy}
+            onChange={setSortBy}
+            style={{ width: 120 }}
+            options={[
+              { value: 'latest', label: '最新' },
+              { value: 'return', label: '收益率' },
+              { value: 'win_rate', label: '胜率' },
+              { value: 'subscribers', label: '使用量' },
+            ]}
+          />
         </Space>
       </div>
 
-      {/* Ticker Stats */}
-      {ticker && (
-        <Card style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.08)', marginBottom: 16 }}>
-          <Row gutter={32}>
-            <Col>
-              <Statistic
-                title={<span style={{ color: '#8c8c8c' }}>最新价</span>}
-                value={ticker.last}
-                precision={2}
-                styles={{ content: { color: isUp ? '#52c41a' : '#ff4d4f', fontSize: 28, fontWeight: 700 } }}
-                prefix={isUp ? <CaretUpOutlined /> : <CaretDownOutlined />}
-                suffix="USDT"
-              />
-            </Col>
-            <Col>
-              <Statistic
-                title={<span style={{ color: '#8c8c8c' }}>24h涨跌</span>}
-                value={changePct}
-                precision={2}
-                styles={{ content: { color: isUp ? '#52c41a' : '#ff4d4f' } }}
-                suffix="%"
-              />
-            </Col>
-            <Col>
-              <Statistic
-                title={<span style={{ color: '#8c8c8c' }}>24h最高</span>}
-                value={ticker.high24h}
-                precision={2}
-                styles={{ content: { color: '#e0e0e0' } }}
-              />
-            </Col>
-            <Col>
-              <Statistic
-                title={<span style={{ color: '#8c8c8c' }}>24h最低</span>}
-                value={ticker.low24h}
-                precision={2}
-                styles={{ content: { color: '#e0e0e0' } }}
-              />
-            </Col>
-            <Col>
-              <Statistic
-                title={<span style={{ color: '#8c8c8c' }}>24h成交量</span>}
-                value={ticker.volume24h}
-                precision={2}
-                styles={{ content: { color: '#e0e0e0' } }}
-              />
-            </Col>
+      <Spin spinning={loading}>
+        {strategies.length === 0 && !loading ? (
+          <Empty description="暂无策略" />
+        ) : (
+          <Row gutter={[16, 16]}>
+            {strategies.map((s) => (
+              <Col xs={24} sm={12} lg={8} xl={6} key={s.id}>
+                <Card
+                  hoverable
+                  style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.06)', height: '100%' }}
+                  styles={{ body: { padding: 16 } }}
+                  onClick={() => setDetailModal(s)}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                    <Tag color={TYPE_COLORS[s.type as string] || 'default'}>{TYPE_LABELS[s.type as string] || s.type}</Tag>
+                    {s.status === 'published' && <Tag color="green">已发布</Tag>}
+                  </div>
+                  <Title level={5} style={{ color: '#e0e0e0', margin: '4px 0 8px', fontSize: 15 }} ellipsis>{s.name}</Title>
+                  <Paragraph style={{ color: '#8c8c8c', fontSize: 12, marginBottom: 12, minHeight: 36 }} ellipsis={{ rows: 2 }}>
+                    {s.description || '暂无描述'}
+                  </Paragraph>
+                  <Row gutter={8}>
+                    <Col span={8}>
+                      <Statistic
+                        title={<span style={{ fontSize: 11, color: '#8c8c8c' }}>收益率</span>}
+                        value={s.return_pct ?? 0}
+                        precision={1}
+                        suffix="%"
+                        valueStyle={{ color: (s.return_pct ?? 0) >= 0 ? upColor : downColor, fontSize: 14 }}
+                      />
+                    </Col>
+                    <Col span={8}>
+                      <Statistic
+                        title={<span style={{ fontSize: 11, color: '#8c8c8c' }}>胜率</span>}
+                        value={s.win_rate ?? 0}
+                        precision={1}
+                        suffix="%"
+                        valueStyle={{ color: '#e0e0e0', fontSize: 14 }}
+                      />
+                    </Col>
+                    <Col span={8}>
+                      <Statistic
+                        title={<span style={{ fontSize: 11, color: '#8c8c8c' }}>使用</span>}
+                        value={s.subscriber_count ?? 0}
+                        valueStyle={{ color: '#e0e0e0', fontSize: 14 }}
+                      />
+                    </Col>
+                  </Row>
+                </Card>
+              </Col>
+            ))}
           </Row>
-        </Card>
-      )}
+        )}
+      </Spin>
 
-      {/* Controls */}
-      <Card style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.08)', marginBottom: 16 }}>
-        <Space>
-          <Select
-            value={symbol}
-            onChange={setSymbol}
-            style={{ width: 160 }}
-            options={SYMBOLS.map(s => ({ value: s, label: s }))}
-          />
-          <Select
-            value={timeframe}
-            onChange={setTimeframe}
-            style={{ width: 100 }}
-            options={TIMEFRAMES}
-          />
-          <Button loading={loading} onClick={handleFetchNewKlines}>
-            更新K线
-          </Button>
-          <Tag color="orange" style={{ marginLeft: 8 }}>MA20</Tag>
-        </Space>
-      </Card>
-
-      {/* Chart */}
-      <Card style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.08)' }}>
-        <canvas
-          ref={canvasRef}
-          style={{ width: '100%', height: 480, display: 'block' }}
-        />
-        <div style={{ color: '#8c8c8c', fontSize: 12, marginTop: 8, textAlign: 'center' }}>
-          {klines.length > 0 ? `${klines.length} 根K线 · ${symbol} · ${timeframe}` : '暂无数据'}
-        </div>
-      </Card>
+      {/* Strategy detail modal */}
+      <Modal
+        title={<span style={{ color: '#e0e0e0' }}>{detailModal?.name}</span>}
+        open={!!detailModal}
+        onCancel={() => setDetailModal(null)}
+        width={680}
+        footer={[
+          <Button key="close" onClick={() => setDetailModal(null)}>关闭</Button>,
+          <Button key="subscribe" type="primary" icon={<DownloadOutlined />} loading={subscribing} onClick={() => detailModal && handleSubscribe(detailModal.id)}>
+            订阅策略
+          </Button>,
+        ]}
+        styles={{ body: { background: '#0f1923' }, header: { background: '#0d1b2a', borderBottom: '1px solid rgba(255,255,255,0.08)' } }}
+      >
+        {detailModal && (
+          <div>
+            <Space style={{ marginBottom: 16 }}>
+              <Tag color={TYPE_COLORS[detailModal.type as string] || 'default'}>{TYPE_LABELS[detailModal.type as string] || detailModal.type}</Tag>
+              {detailModal.status === 'published' && <Tag color="green">已发布</Tag>}
+            </Space>
+            <Paragraph style={{ color: '#8c8c8c' }}>
+              {detailModal.description || '暂无描述'}
+            </Paragraph>
+            <Divider style={{ borderColor: 'rgba(255,255,255,0.06)' }} />
+            <Row gutter={16}>
+              <Col span={6}>
+                <Statistic title="收益率" value={detailModal.return_pct ?? 0} precision={2} suffix="%" valueStyle={{ color: (detailModal.return_pct ?? 0) >= 0 ? upColor : downColor, fontSize: 18 }} />
+              </Col>
+              <Col span={6}>
+                <Statistic title="胜率" value={detailModal.win_rate ?? 0} precision={1} suffix="%" valueStyle={{ color: '#e0e0e0', fontSize: 18 }} />
+              </Col>
+              <Col span={6}>
+                <Statistic title="最大回撤" value={detailModal.max_drawdown_pct ?? 0} precision={1} suffix="%" valueStyle={{ color: downColor, fontSize: 18 }} />
+              </Col>
+              <Col span={6}>
+                <Statistic title="订阅人数" value={detailModal.subscriber_count ?? 0} valueStyle={{ color: '#e0e0e0', fontSize: 18 }} />
+              </Col>
+            </Row>
+            <Divider style={{ borderColor: 'rgba(255,255,255,0.06)' }} />
+            <Title level={5} style={{ color: '#e0e0e0' }}>适用场景</Title>
+            <Paragraph style={{ color: '#8c8c8c' }}>
+              该策略适用于{TYPE_LABELS[detailModal.type as string] || detailModal.type}类交易场景，建议在充分回测后使用。
+            </Paragraph>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

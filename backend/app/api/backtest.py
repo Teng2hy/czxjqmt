@@ -147,6 +147,129 @@ async def run_optimization_endpoint(body: ParamOptimizeRequest, db: AsyncSession
     return ApiResponse(data=out)
 
 
+@router.post("/backtest/compare", response_model=ApiResponse)
+async def compare_backtest_results(
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+):
+    """Compare multiple backtest results side by side."""
+    result_ids = body.get("result_ids", [])
+    if not result_ids or len(result_ids) < 2:
+        return ApiResponse(error="At least 2 result IDs required")
+
+    results = []
+    for rid in result_ids:
+        r = await db.get(BacktestResult, rid)
+        if r:
+            results.append({
+                "id": str(r.id),
+                "strategy_id": str(r.strategy_id) if r.strategy_id else None,
+                "symbol": r.symbol,
+                "timeframe": r.timeframe,
+                "initial_capital": r.initial_capital,
+                "final_capital": r.final_capital,
+                "total_return": r.total_return,
+                "max_drawdown": r.max_drawdown,
+                "win_rate": r.win_rate,
+                "profit_factor": r.profit_factor,
+                "sharpe_ratio": r.sharpe_ratio,
+                "total_trades": r.total_trades,
+                "params_json": r.params_json,
+                "start_date": r.start_date,
+                "end_date": r.end_date,
+                "created_at": r.created_at.isoformat() if r.created_at else None,
+            })
+
+    return ApiResponse(data={"comparisons": results})
+
+
+@router.post("/backtest/walk-forward", response_model=ApiResponse)
+async def walk_forward_analysis(
+    body: dict,
+    db: AsyncSession = Depends(get_db),
+):
+    """Run Walk Forward Analysis with rolling window backtests."""
+    strategy_id = body.get("strategy_id")
+    symbol = body.get("symbol", "BTC/USDT")
+    timeframe = body.get("timeframe", "1h")
+    start_date = body.get("start_date", "2024-01-01")
+    end_date = body.get("end_date", "2024-12-31")
+    window_days = body.get("window_days", 90)
+    step_days = body.get("step_days", 30)
+    initial_capital = body.get("initial_capital", 100000)
+
+    if not strategy_id:
+        return ApiResponse(error="strategy_id is required")
+
+    strategy = await db.get(Strategy, strategy_id)
+
+    # Generate full period klines
+    klines = _generate_mock_klines(start_date, end_date, timeframe)
+
+    # Rolling window analysis
+    start_dt = datetime.fromisoformat(start_date).replace(tzinfo=timezone.utc)
+    end_dt = datetime.fromisoformat(end_date).replace(tzinfo=timezone.utc)
+    window_td = timedelta(days=window_days)
+    step_td = timedelta(days=step_days)
+
+    windows = []
+    current_start = start_dt
+    while current_start + window_td <= end_dt:
+        current_end = current_start + window_td
+        window_klines = [
+            k for k in klines
+            if current_start <= k.timestamp < current_end
+        ]
+
+        if len(window_klines) > 10:
+            stats = run_backtest(
+                klines=window_klines,
+                strategy_type=strategy.type if strategy else "grid",
+                params=strategy.params_json if strategy else {},
+                initial_capital=initial_capital,
+            )
+            windows.append({
+                "start_date": current_start.isoformat(),
+                "end_date": current_end.isoformat(),
+                "total_return": stats.total_return,
+                "max_drawdown": stats.max_drawdown,
+                "win_rate": stats.win_rate,
+                "sharpe_ratio": stats.sharpe_ratio,
+                "total_trades": stats.total_trades,
+                "profit_factor": stats.profit_factor,
+            })
+
+        current_start += step_td
+
+    # Compute overall statistics
+    if windows:
+        returns = [w["total_return"] for w in windows]
+        avg_return = sum(returns) / len(returns)
+        positive_windows = sum(1 for r in returns if r > 0)
+        consistency = positive_windows / len(windows) if windows else 0
+
+        # Overfitting detection: if in-sample avg return > 2x out-of-sample, likely overfit
+        half = len(windows) // 2
+        in_sample_avg = sum(returns[:half]) / half if half > 0 else 0
+        out_sample_avg = sum(returns[half:]) / (len(windows) - half) if len(windows) > half else 0
+        overfitting_ratio = abs(in_sample_avg / out_sample_avg) if out_sample_avg != 0 else float("inf")
+    else:
+        avg_return = 0
+        consistency = 0
+        overfitting_ratio = 0
+
+    return ApiResponse(data={
+        "windows": windows,
+        "summary": {
+            "total_windows": len(windows),
+            "avg_return": avg_return,
+            "consistency": consistency,  # Fraction of profitable windows
+            "overfitting_ratio": overfitting_ratio,
+            "overfitting_warning": overfitting_ratio > 2.0,
+        },
+    })
+
+
 def _generate_mock_klines(start_date: str, end_date: str, timeframe: str) -> list[KlineBar]:
     """Generate mock kline data for backtesting (placeholder)."""
     start = datetime.fromisoformat(start_date).replace(tzinfo=timezone.utc)

@@ -35,6 +35,7 @@
 │   │   ├── strategies/          # 策略引擎与模板
 │   │   │   ├── __init__.py      # StrategyTemplate基类 + TEMPLATES注册
 │   │   │   └── trend_pullback_vwap_atr.py  # 趋势回踩VWAP ATR策略
+│   │   └── custom_sdk.py         # 自定义策略SDK(BaseStrategy)
 │   │   ├── risk/                # 风控引擎 (5层)
 │   │   ├── execution/           # 订单状态机
 │   │   ├── backtest/            # 回测引擎
@@ -53,7 +54,8 @@
 │   │       ├── precision.py     # 精度校验与修正
 │   │       ├── sse_market.py    # SSE实时行情推送
 │   │       ├── strategy.py      # 策略版本管理
-│   │       └── symbol.py        # 交易对格式映射
+│   │       ├── symbol.py        # 交易对格式映射
+│   │       └── notifications.py # 多通道通知服务(站内/Webhook/邮件)
 │   ├── alembic/                # 数据库迁移
 │   ├── init_db.py              # 数据库初始化脚本
 │   ├── main.py                  # FastAPI 入口 (含默认风控规则初始化)
@@ -62,19 +64,21 @@
 │   ├── components/             # 通用组件 (NotificationProvider/PageWrapper)
 │   ├── app/
 │   │   ├── (dashboard)/         # 带侧边栏布局页面
-│   │   │   └── dashboard/       # 13个子页面
+│   │   │   └── dashboard/       # 16个子页面
 │   │   │       ├── page.tsx     # 控制台
 │   │   │       ├── screen/      # 数据大屏(全屏模式+echarts图表)
 │   │   │       ├── monitoring/  # 系统监控(组件状态+告警+熔断器)
 │   │   │       ├── appearance/  # 主题与个性化(明暗/涨跌颜色/刷新频率)
 │   │   │       ├── trading/    # 实盘交易(快速下单/持仓/委托/资产)
 │   │   │       ├── funds/      # 资金管理(账户总览/资金明细/仓位管理)
-│   │   │       └── performance/ # 绩效分析(收益/风险/交易统计/图表)
+│   │   │       ├── performance/ # 绩效分析(收益/风险/交易统计/图表)
+│   │   │       ├── editor/      # 策略编辑器(Monaco Editor+文件树+配置)
+│   │   │       ├── strategy-market/ # 策略市场(卡片流+筛选+订阅)
 │   │   │       ├── market/      # 行情图表 (K线+实时行情)
 │   │   │       ├── orders/      # 订单管理 (下单/撤单/同步)
 │   │   │       ├── risk/        # 风控+熔断+实盘防护
 │   │   │       ├── settings/    # 系统设置 (API Key管理)
-│   │   │       └── ...          # 其余7个子页面
+│   │   │       └── ...          # 其余子页面
 │   │   └── layout.tsx
 │   ├── components/              # UI 组件
 │   ├── lib/api-client.ts        # 统一API客户端
@@ -182,6 +186,21 @@
 | /api/strategy-instances/{id}/pause | POST | 暂停策略实例 |
 | /api/strategy-instances/{id}/stop | POST | 停止策略实例 |
 | /api/strategy-instances/{id}/params | PATCH | 更新策略参数(版本管理) |
+| /api/strategy-editor/templates | GET | 策略编辑器模板列表 |
+| /api/strategy-editor/validate | POST | 策略代码验证(语法+安全+结构) |
+| /api/strategy-editor/sandbox | POST | 策略沙箱执行 |
+| /api/strategy-market | GET | 策略市场列表(筛选/搜索/排序) |
+| /api/strategy-market/{id} | GET | 策略市场详情 |
+| /api/strategy-market/subscribe | POST | 订阅策略 |
+| /api/notifications | GET | 通知列表(分页) |
+| /api/notifications/mark-read | POST | 标记已读 |
+| /api/notifications/clear | POST | 清空通知 |
+| /api/notifications/rules | GET | 通知规则列表 |
+| /api/notifications/rules/{event_type} | PATCH | 更新通知规则 |
+| /api/notifications/stats | GET | 通知统计 |
+| /api/notifications/test | POST | 发送测试通知 |
+| /api/backtest/compare | POST | 回测对比 |
+| /api/backtest/walk-forward | POST | Walk Forward分析 |
 
 ## 订单执行流程
 
@@ -301,7 +320,9 @@
 - Ant Design 5: Spin `tip` 已废弃，使用 `description`
 - 状态管理使用 useState + fetch
 - API 调用统一通过 `/api/*` 前缀（服务器代理到 FastAPI:8000）
-- 通知系统: NotificationProvider + useNotifications() 全局弹窗
+- 通知系统: NotificationProvider + useNotifications() 全局弹窗 + 多通道通知服务(站内/Webhook/邮件)
+- 策略编辑器: Monaco Editor + BaseStrategy SDK + 沙箱执行 + 语法验证
+- 策略市场: 卡片流布局 + 筛选/搜索/排序 + 一键订阅
 - 页面加载: PageWrapper 组件统一 loading/error 状态
 - 主题系统: ThemeProvider 支持明暗主题切换 + 涨跌颜色配置(红涨绿跌/绿涨红跌)
 - 移动端适配: 底部Tab导航(768px以下) + 响应式栅格

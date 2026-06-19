@@ -23,6 +23,8 @@ import {
   DollarOutlined,
   ShoppingCartOutlined,
   FundOutlined,
+  CodeOutlined,
+  ShopOutlined,
 } from '@ant-design/icons';
 import { usePathname, useRouter } from 'next/navigation';
 import zhCN from 'antd/locale/zh_CN';
@@ -37,6 +39,8 @@ const menuItems = [
   { key: '/dashboard/market', icon: <BarChartOutlined />, label: '行情数据' },
   { key: '/dashboard/exchanges', icon: <StockOutlined />, label: '交易所' },
   { key: '/dashboard/strategies', icon: <ThunderboltOutlined />, label: '策略管理' },
+  { key: '/dashboard/editor', icon: <CodeOutlined />, label: '策略编辑器' },
+  { key: '/dashboard/strategy-market', icon: <ShopOutlined />, label: '策略市场' },
   { key: '/dashboard/trading', icon: <ShoppingCartOutlined />, label: '实盘交易' },
   { key: '/dashboard/backtest', icon: <LineChartOutlined />, label: '回测系统' },
   { key: '/dashboard/paper', icon: <ExperimentOutlined />, label: '模拟盘' },
@@ -66,6 +70,8 @@ const pageTitleMap: Record<string, string> = {
   '/dashboard/market': '行情数据',
   '/dashboard/exchanges': '交易所',
   '/dashboard/strategies': '策略管理',
+  '/dashboard/editor': '策略编辑器',
+  '/dashboard/strategy-market': '策略市场',
   '/dashboard/trading': '实盘交易',
   '/dashboard/backtest': '回测系统',
   '/dashboard/paper': '模拟盘',
