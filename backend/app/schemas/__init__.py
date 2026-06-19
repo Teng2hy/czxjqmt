@@ -3,7 +3,7 @@ from .common import ApiResponse, PaginatedResponse
 from .exchange import ExchangeCreate, ExchangeOut
 from .account import AccountCreate, AccountOut, ApiKeyOut
 from .strategy import StrategyCreate, StrategyUpdate, StrategyOut, StrategyVersionOut, StrategyTemplateOut
-from .order import OrderIntentCreate, OrderCreate, OrderOut, OrderCancelResult
+from .order import OrderIntentCreate, OrderCreate, OrderOut, OrderCancelResult, BatchOrderCreate, BatchCancelRequest, BatchCancelResult
 from .position import PositionOut
 from .risk import RiskRuleCreate, RiskRuleOut, RiskEventOut
 from .backtest import BacktestRun, BacktestResultOut
@@ -16,7 +16,7 @@ __all__ = [
     "ExchangeCreate", "ExchangeOut",
     "AccountCreate", "AccountOut", "ApiKeyOut",
     "StrategyCreate", "StrategyUpdate", "StrategyOut", "StrategyVersionOut", "StrategyTemplateOut",
-    "OrderIntentCreate", "OrderCreate", "OrderOut", "OrderCancelResult",
+    "OrderIntentCreate", "OrderCreate", "OrderOut", "OrderCancelResult", "BatchOrderCreate", "BatchCancelRequest", "BatchCancelResult",
     "PositionOut",
     "RiskRuleCreate", "RiskRuleOut", "RiskEventOut",
     "BacktestRun", "BacktestResultOut",

@@ -4,14 +4,17 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   Card, Table, Tag, Space, Typography, Select, Button,
   Modal, Form, InputNumber, Input, Switch, message, Popconfirm,
+  DatePicker, Tooltip, Badge,
 } from 'antd';
 import {
   ReloadOutlined, PlusOutlined, SyncOutlined, StopOutlined,
+  DeleteOutlined, ExportOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
 import type { Order, PaginatedResponse, Account } from '@/types';
 import { get, post, del } from '@/lib/api-client';
 
 const { Title } = Typography;
+const { RangePicker } = DatePicker;
 
 const statusMap: Record<string, { color: string; text: string }> = {
   pending: { color: 'default', text: '待提交' },
@@ -21,6 +24,8 @@ const statusMap: Record<string, { color: string; text: string }> = {
   canceled: { color: 'default', text: '已取消' },
   rejected: { color: 'red', text: '风控拒绝' },
   error: { color: 'red', text: '错误' },
+  timeout: { color: 'volcano', text: '超时' },
+  expired: { color: 'default', text: '已过期' },
 };
 
 export default function OrdersPage() {
@@ -29,6 +34,9 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
+  const [symbolFilter, setSymbolFilter] = useState<string | undefined>();
+  const [sideFilter, setSideFilter] = useState<string | undefined>();
+  const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -38,18 +46,21 @@ export default function OrdersPage() {
     setLoading(true);
     const params = new URLSearchParams({ page: String(page), page_size: '20' });
     if (statusFilter) params.set('status', statusFilter);
+    if (symbolFilter) params.set('symbol', symbolFilter);
+    if (sideFilter) params.set('side', sideFilter);
     const res = await get<PaginatedResponse<Order>>(`/orders?${params.toString()}`);
     if (res.success && res.data) {
       setOrders(Array.isArray(res.data.data) ? res.data.data : []);
       setTotal(res.data.total);
     }
     setLoading(false);
-  }, [page, statusFilter]);
+  }, [page, statusFilter, symbolFilter, sideFilter]);
 
   const fetchAccounts = useCallback(async () => {
     const res = await get<Account[]>('/accounts');
     if (res.success && res.data) {
-      setAccounts(Array.isArray(res.data) ? res.data : []);    }
+      setAccounts(Array.isArray(res.data) ? res.data : []);
+    }
   }, []);
 
   useEffect(() => { fetchOrders(); }, [fetchOrders]);
@@ -95,74 +106,120 @@ export default function OrdersPage() {
     }
   };
 
+  const handleSyncAll = async () => {
+    const res = await post('/orders/sync-all');
+    if (res.success) {
+      message.success('全部订单同步完成');
+      fetchOrders();
+    } else {
+      message.error(res.error || '同步失败');
+    }
+  };
+
+  const handleBatchCancel = async () => {
+    if (selectedRowKeys.length === 0) {
+      message.warning('请先选择要取消的订单');
+      return;
+    }
+    const res = await post('/orders/batch-cancel', { order_ids: selectedRowKeys });
+    if (res.success) {
+      const data = res.data as { cancelled: number; failed: number } | null;
+      message.success(`批量取消完成: 成功${data?.cancelled || 0}个, 失败${data?.failed || 0}个`);
+      setSelectedRowKeys([]);
+      fetchOrders();
+    } else {
+      message.error(res.error || '批量取消失败');
+    }
+  };
+
+  const handleExport = () => {
+    const csvRows = [
+      ['ID', '交易对', '方向', '类型', '数量', '价格', '已成交', '均价', '状态', '模式', '时间'].join(','),
+      ...orders.map(o => [
+        o.id, o.symbol, o.side, o.order_type,
+        o.quantity, o.price || '', o.filled_quantity,
+        o.avg_fill_price || '', o.status,
+        o.is_paper ? '模拟' : '实盘', o.created_at,
+      ].join(','))
+    ];
+    const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `orders_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    message.success('导出成功');
+  };
+
   const columns = [
     {
-      title: '交易对', dataIndex: 'symbol', key: 'symbol',
+      title: '交易对', dataIndex: 'symbol', key: 'symbol', width: 110,
       render: (v: string) => <Tag color="cyan">{v}</Tag>,
     },
     {
-      title: '方向', dataIndex: 'side', key: 'side',
+      title: '方向', dataIndex: 'side', key: 'side', width: 70,
       render: (v: string) => <Tag color={v === 'buy' ? 'green' : 'red'}>{v === 'buy' ? '买入' : '卖出'}</Tag>,
     },
     {
-      title: '类型', dataIndex: 'order_type', key: 'order_type',
+      title: '类型', dataIndex: 'order_type', key: 'order_type', width: 70,
       render: (v: string) => v === 'market' ? '市价' : '限价',
     },
     {
-      title: '数量', dataIndex: 'quantity', key: 'quantity',
+      title: '数量', dataIndex: 'quantity', key: 'quantity', width: 100,
       render: (v: number) => Number(v).toFixed(6),
     },
     {
-      title: '价格', dataIndex: 'price', key: 'price',
+      title: '价格', dataIndex: 'price', key: 'price', width: 100,
       render: (v: number | null) => v ? Number(v).toFixed(2) : '-',
     },
     {
-      title: '已成交', dataIndex: 'filled_quantity', key: 'filled_quantity',
+      title: '已成交', dataIndex: 'filled_quantity', key: 'filled_quantity', width: 100,
       render: (v: number) => Number(v || 0).toFixed(4),
     },
     {
-      title: '均 价', dataIndex: 'avg_fill_price', key: 'avg_fill_price',
+      title: '均价', dataIndex: 'avg_fill_price', key: 'avg_fill_price', width: 100,
       render: (v: number | null) => v ? Number(v).toFixed(2) : '-',
     },
     {
-      title: '状态', dataIndex: 'status', key: 'status',
+      title: '手续费', dataIndex: 'fee', key: 'fee', width: 80,
+      render: (v: number | null) => v ? Number(v).toFixed(4) : '-',
+    },
+    {
+      title: '状态', dataIndex: 'status', key: 'status', width: 90,
       render: (v: string) => {
         const s = statusMap[v] || { color: 'default', text: v };
         return <Tag color={s.color}>{s.text}</Tag>;
       },
     },
     {
-      title: '模式', dataIndex: 'is_paper', key: 'is_paper',
+      title: '模式', dataIndex: 'is_paper', key: 'is_paper', width: 70,
       render: (v: boolean) => v ? <Tag color="purple">模拟</Tag> : <Tag color="blue">实盘</Tag>,
     },
     {
-      title: '时间', dataIndex: 'created_at', key: 'created_at',
+      title: '时间', dataIndex: 'created_at', key: 'created_at', width: 150,
       render: (v: string) => new Date(v).toLocaleString('zh-CN'),
     },
     {
-      title: '操作', key: 'actions',
+      title: '操作', key: 'actions', width: 160, fixed: 'right' as const,
       render: (_: unknown, record: Order) => (
         <Space size="small">
           {['pending', 'submitted', 'partial'].includes(record.status) && (
             <>
-              <Button
-                size="small"
-                icon={<SyncOutlined />}
-                onClick={() => handleSync(record.id)}
-              >
-                同步
-              </Button>
+              <Tooltip title="同步状态">
+                <Button size="small" icon={<SyncOutlined />} onClick={() => handleSync(record.id)} />
+              </Tooltip>
               <Popconfirm title="确认取消此订单？" onConfirm={() => handleCancel(record.id)}>
-                <Button size="small" danger icon={<StopOutlined />}>
-                  取消
-                </Button>
+                <Tooltip title="取消订单">
+                  <Button size="small" danger icon={<StopOutlined />} />
+                </Tooltip>
               </Popconfirm>
             </>
           )}
           {record.error_message && (
-            <span style={{ color: '#ff4d4f', fontSize: 12 }} title={record.error_message}>
-              错误
-            </span>
+            <Tooltip title={record.error_message}>
+              <Badge status="error" />
+            </Tooltip>
           )}
         </Space>
       ),
@@ -178,17 +235,43 @@ export default function OrdersPage() {
             placeholder="筛选状态"
             allowClear
             style={{ width: 120 }}
+            value={statusFilter}
             onChange={(v) => { setStatusFilter(v); setPage(1); }}
           >
-            <Select.Option value="pending">待提交</Select.Option>
-            <Select.Option value="submitted">已提交</Select.Option>
-            <Select.Option value="partial">部分成交</Select.Option>
-            <Select.Option value="filled">已成交</Select.Option>
-            <Select.Option value="canceled">已取消</Select.Option>
-            <Select.Option value="rejected">风控拒绝</Select.Option>
-            <Select.Option value="error">错误</Select.Option>
+            {Object.entries(statusMap).map(([k, v]) => (
+              <Select.Option key={k} value={k}>{v.text}</Select.Option>
+            ))}
+          </Select>
+          <Input
+            placeholder="交易对筛选"
+            allowClear
+            style={{ width: 130 }}
+            value={symbolFilter}
+            onChange={(e) => { setSymbolFilter(e.target.value || undefined); setPage(1); }}
+          />
+          <Select
+            placeholder="方向"
+            allowClear
+            style={{ width: 90 }}
+            value={sideFilter}
+            onChange={(v) => { setSideFilter(v); setPage(1); }}
+          >
+            <Select.Option value="buy">买入</Select.Option>
+            <Select.Option value="sell">卖出</Select.Option>
           </Select>
           <Button icon={<ReloadOutlined />} onClick={fetchOrders}>刷新</Button>
+          <Button icon={<SyncOutlined />} onClick={handleSyncAll}>同步全部</Button>
+          <Button icon={<ExportOutlined />} onClick={handleExport}>导出</Button>
+          {selectedRowKeys.length > 0 && (
+            <Popconfirm
+              title={`确认批量取消 ${selectedRowKeys.length} 个订单？`}
+              onConfirm={handleBatchCancel}
+            >
+              <Button danger icon={<DeleteOutlined />}>
+                批量取消 ({selectedRowKeys.length})
+              </Button>
+            </Popconfirm>
+          )}
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setModalOpen(true)}>
             提交订单
           </Button>
@@ -201,14 +284,23 @@ export default function OrdersPage() {
           columns={columns}
           rowKey="id"
           loading={loading}
+          rowSelection={{
+            selectedRowKeys,
+            onChange: (keys) => setSelectedRowKeys(keys as string[]),
+            getCheckboxProps: (record) => ({
+              disabled: !['pending', 'submitted', 'partial'].includes(record.status),
+            }),
+          }}
           pagination={{
             current: page,
             total,
             pageSize: 20,
             onChange: setPage,
             showTotal: (t) => `共 ${t} 条`,
+            showSizeChanger: false,
           }}
-          scroll={{ x: 1200 }}
+          scroll={{ x: 1300 }}
+          size="small"
         />
       </Card>
 

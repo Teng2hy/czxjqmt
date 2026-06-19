@@ -10,8 +10,15 @@ Each template defines:
 from __future__ import annotations
 
 from app.strategies.trend_pullback_vwap_atr import TrendPullbackVwapAtrStrategy, StrategySignal
+from app.strategies.bollinger_strategy import BollingerBreakoutStrategy
+from app.strategies.ma_cross_strategy import MACrossStrategy
+from app.strategies.grid_strategy import GridTradingStrategy
 
-__all__ = ["StrategyTemplate", "TEMPLATES", "StrategyType", "TrendPullbackVwapAtrStrategy", "StrategySignal"]
+__all__ = [
+    "StrategyTemplate", "TEMPLATES", "StrategyType",
+    "TrendPullbackVwapAtrStrategy", "BollingerBreakoutStrategy",
+    "MACrossStrategy", "GridStrategy", "StrategySignal",
+]
 
 from typing import Any, Literal
 
@@ -71,12 +78,14 @@ TEMPLATES: dict[str, StrategyTemplate] = {
             "upperPrice": 0,
             "lowerPrice": 0,
             "totalInvestment": 1000,
+            "gridType": "arithmetic",
         },
         param_schema=[
             {"key": "gridCount", "label": "网格数量", "type": "number", "default": 10, "required": True},
             {"key": "upperPrice", "label": "上限价格", "type": "number", "default": 0, "required": True},
             {"key": "lowerPrice", "label": "下限价格", "type": "number", "default": 0, "required": True},
             {"key": "totalInvestment", "label": "总投资额", "type": "number", "default": 1000, "required": True},
+            {"key": "gridType", "label": "网格类型", "type": "select", "default": "arithmetic", "required": True, "options": ["arithmetic", "geometric"]},
         ],
     ),
     "macd": StrategyTemplate(
@@ -98,16 +107,30 @@ TEMPLATES: dict[str, StrategyTemplate] = {
     ),
     "bollinger": StrategyTemplate(
         type="bollinger",
-        name="布林带策略",
-        description="基于布林带上下轨突破信号交易，适合波动行情",
+        name="布林带突破策略",
+        description="基于布林带上下轨突破信号交易，放量确认，适合波动行情",
         default_params={
-            "period": 20,
-            "stdDev": 2,
+            "bollPeriod": 20,
+            "bollStdDev": 2.0,
+            "rsiPeriod": 14,
+            "volumeMaPeriod": 20,
+            "rsiOverbought": 70,
+            "rsiOversold": 30,
+            "atrStopMultiplier": 1.5,
+            "atrTakeMultiplier": 2.0,
+            "minRiskReward": 1.5,
             "positionSize": 0.1,
         },
         param_schema=[
-            {"key": "period", "label": "周期", "type": "number", "default": 20, "required": True},
-            {"key": "stdDev", "label": "标准差倍数", "type": "number", "default": 2, "required": True},
+            {"key": "bollPeriod", "label": "布林带周期", "type": "number", "default": 20, "required": True},
+            {"key": "bollStdDev", "label": "标准差倍数", "type": "number", "default": 2.0, "required": True},
+            {"key": "rsiPeriod", "label": "RSI周期", "type": "number", "default": 14, "required": True},
+            {"key": "volumeMaPeriod", "label": "成交量均线周期", "type": "number", "default": 20, "required": True},
+            {"key": "rsiOverbought", "label": "RSI超买线", "type": "number", "default": 70, "required": True},
+            {"key": "rsiOversold", "label": "RSI超卖线", "type": "number", "default": 30, "required": True},
+            {"key": "atrStopMultiplier", "label": "止损ATR倍数", "type": "number", "default": 1.5, "required": True},
+            {"key": "atrTakeMultiplier", "label": "止盈ATR倍数", "type": "number", "default": 2.0, "required": True},
+            {"key": "minRiskReward", "label": "最小盈亏比", "type": "number", "default": 1.5, "required": True},
             {"key": "positionSize", "label": "仓位比例", "type": "number", "default": 0.1, "required": True},
         ],
     ),
@@ -131,16 +154,30 @@ TEMPLATES: dict[str, StrategyTemplate] = {
     "ma_cross": StrategyTemplate(
         type="ma_cross",
         name="均线交叉策略",
-        description="基于快慢均线交叉信号交易，适合趋势行情",
+        description="基于快慢均线金叉死叉信号交易，支持趋势线过滤，适合趋势行情",
         default_params={
-            "fastPeriod": 5,
-            "slowPeriod": 20,
+            "fastPeriod": 10,
+            "slowPeriod": 30,
+            "trendPeriod": 60,
+            "maType": "ema",
+            "atrStopMultiplier": 1.5,
+            "atrTakeMultiplier": 2.0,
+            "minRiskReward": 1.5,
             "positionSize": 0.1,
+            "rsiPeriod": 14,
+            "rsiFilter": True,
         },
         param_schema=[
-            {"key": "fastPeriod", "label": "快线周期", "type": "number", "default": 5, "required": True},
-            {"key": "slowPeriod", "label": "慢线周期", "type": "number", "default": 20, "required": True},
+            {"key": "fastPeriod", "label": "快线周期", "type": "number", "default": 10, "required": True},
+            {"key": "slowPeriod", "label": "慢线周期", "type": "number", "default": 30, "required": True},
+            {"key": "trendPeriod", "label": "趋势线周期(0=禁用)", "type": "number", "default": 60, "required": True},
+            {"key": "maType", "label": "均线类型", "type": "select", "default": "ema", "required": True, "options": ["ema", "sma"]},
+            {"key": "atrStopMultiplier", "label": "止损ATR倍数", "type": "number", "default": 1.5, "required": True},
+            {"key": "atrTakeMultiplier", "label": "止盈ATR倍数", "type": "number", "default": 2.0, "required": True},
+            {"key": "minRiskReward", "label": "最小盈亏比", "type": "number", "default": 1.5, "required": True},
             {"key": "positionSize", "label": "仓位比例", "type": "number", "default": 0.1, "required": True},
+            {"key": "rsiPeriod", "label": "RSI周期", "type": "number", "default": 14, "required": True},
+            {"key": "rsiFilter", "label": "RSI过滤", "type": "boolean", "default": True, "required": False},
         ],
     ),
     "trend_pullback_vwap_atr": StrategyTemplate(

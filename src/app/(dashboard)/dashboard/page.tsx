@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Row, Col, Card, Statistic, Tag, Typography, Spin, Alert, Button } from 'antd';
+import { Row, Col, Card, Statistic, Tag, Typography, Spin, Button, Tooltip } from 'antd';
 import {
   ArrowUpOutlined,
   ArrowDownOutlined,
@@ -11,14 +11,52 @@ import {
   ReloadOutlined,
   PieChartOutlined,
   ExperimentOutlined,
+  WifiOutlined,
+  DisconnectOutlined,
 } from '@ant-design/icons';
 import type { DashboardStats } from '@/types';
 import { get } from '@/lib/api-client';
+import { useTickerSSE, type TickerData } from '@/hooks/useMarketWebSocket';
 
-const { Title } = Typography;
+const { Title, Text } = Typography;
 
 const valueColor = (val: number, positive = '#52c41a', negative = '#ff4d4f') =>
   val >= 0 ? positive : negative;
+
+const DEFAULT_SYMBOLS = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT'];
+
+function TickerCard({ ticker }: { ticker: TickerData }) {
+  const isUp = ticker.changePct >= 0;
+  const symbolLabel = ticker.symbol.replace('/USDT', '');
+
+  return (
+    <Card
+      size="small"
+      style={{
+        background: '#0d1b2a',
+        borderColor: 'rgba(255,255,255,0.06)',
+        transition: 'all 0.3s ease',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div>
+          <Text style={{ color: '#8c8c8c', fontSize: 12 }}>{symbolLabel}/USDT</Text>
+          <div style={{ fontSize: 20, fontWeight: 700, color: valueColor(ticker.changePct), marginTop: 4 }}>
+            {ticker.last?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? '--'}
+          </div>
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <Tag color={isUp ? 'success' : 'error'} style={{ margin: 0, fontSize: 12 }}>
+            {isUp ? '+' : ''}{ticker.changePct?.toFixed(2) ?? '0.00'}%
+          </Tag>
+          <div style={{ color: '#8c8c8c', fontSize: 11, marginTop: 4 }}>
+            H: {ticker.high?.toLocaleString() ?? '--'} L: {ticker.low?.toLocaleString() ?? '--'}
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 export default function DashboardPage() {
   const [health, setHealth] = useState<Record<string, boolean> | null>(null);
@@ -29,7 +67,6 @@ export default function DashboardPage() {
     try {
       const res = await get<{ status: string; checks: Record<string, { status: string }> }>('/monitoring/health');
       if (res.success && res.data?.checks) {
-        // Convert check statuses to booleans
         const healthMap: Record<string, boolean> = {};
         for (const [key, val] of Object.entries(res.data.checks)) {
           healthMap[key] = val.status === 'healthy';
@@ -55,16 +92,55 @@ export default function DashboardPage() {
     }
   }, []);
 
+  // Real-time tickers via SSE
+  const { tickers, connected: tickerConnected } = useTickerSSE(DEFAULT_SYMBOLS);
+
   useEffect(() => { loadStats(); loadHealth(); }, [loadStats, loadHealth]);
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 24 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
         <Title level={4} style={{ margin: 0, color: '#e0e0e0' }}>控制台</Title>
-        <Button icon={<ReloadOutlined />} onClick={() => { loadStats(); loadHealth(); }} size="small">
-          刷新
-        </Button>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <Tooltip title={tickerConnected ? '行情连接正常' : '行情连接断开'}>
+            {tickerConnected ? (
+              <WifiOutlined style={{ color: '#52c41a', fontSize: 14 }} />
+            ) : (
+              <DisconnectOutlined style={{ color: '#8c8c8c', fontSize: 14 }} />
+            )}
+          </Tooltip>
+          <Button icon={<ReloadOutlined />} onClick={() => { loadStats(); loadHealth(); }} size="small">
+            刷新
+          </Button>
+        </div>
       </div>
+
+      {/* Real-time Ticker Cards */}
+      <Card
+        title={<span style={{ color: '#e0e0e0' }}>实时行情</span>}
+        size="small"
+        style={{ marginBottom: 16, background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.06)' }}
+        styles={{ header: { borderBottomColor: 'rgba(255,255,255,0.06)', background: '#0d1b2a' } }}
+      >
+        <Row gutter={[12, 12]}>
+          {DEFAULT_SYMBOLS.map((symbol) => (
+            <Col xs={24} sm={8} key={symbol}>
+              {tickers[symbol] ? (
+                <TickerCard ticker={tickers[symbol]} />
+              ) : (
+                <Card size="small" style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.06)' }}>
+                  <div style={{ color: '#8c8c8c', fontSize: 12 }}>
+                    {symbol}
+                  </div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: '#8c8c8c', marginTop: 4 }}>
+                    --等待数据--
+                  </div>
+                </Card>
+              )}
+            </Col>
+          ))}
+        </Row>
+      </Card>
 
       {/* 系统健康状态 */}
       {health && (

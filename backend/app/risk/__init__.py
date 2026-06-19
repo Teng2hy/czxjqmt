@@ -96,6 +96,9 @@ DEFAULT_RULES: list[dict[str, Any]] = [
     {"level": "order", "rule_type": "order_frequency", "threshold": 10, "action": "reject"},
     {"level": "order", "rule_type": "min_order_size", "threshold": 10, "action": "reject"},
     {"level": "order", "rule_type": "max_leverage", "threshold": 2, "action": "reject"},
+    {"level": "order", "rule_type": "realtime_slippage", "threshold": 0.5, "action": "reject"},
+    {"level": "order", "rule_type": "volatility_check", "threshold": 5.0, "action": "warn"},
+    {"level": "order", "rule_type": "atr_spike_check", "threshold": 3.0, "action": "reject"},
 ]
 
 
@@ -477,6 +480,31 @@ def _check_order_layer(
             if deviation > threshold:
                 _apply_rule(rule, result, f"价格偏差 {deviation:.2%} 超过阈值 {threshold:.2%}")
                 result.add_layer_result("order", f"价格偏差 {deviation:.2%}")
+
+        case "realtime_slippage":
+            expected_price = ctx.get("expected_price", 0.0)
+            actual_price = ctx.get("actual_price", 0.0)
+            if expected_price > 0 and actual_price > 0:
+                slip = abs(actual_price - expected_price) / expected_price * 100
+                if slip > threshold:
+                    _apply_rule(rule, result, f"实时滑点 {slip:.3f}% 超过阈值 {threshold:.3f}%")
+                    result.add_layer_result("order", f"实时滑点 {slip:.3f}% > {threshold:.3f}%")
+
+        case "volatility_check":
+            atr_pct = ctx.get("atr_pct", 0.0)
+            atr_spike_ratio = ctx.get("atr_spike_ratio", 1.0)
+            if atr_pct > threshold:
+                _apply_rule(rule, result, f"波动率过高 ATR%={atr_pct:.2f}% > {threshold:.2f}%")
+                result.add_layer_result("order", f"ATR波动 {atr_pct:.2f}% > {threshold:.2f}%")
+            elif atr_spike_ratio > 3.0:
+                _apply_rule(rule, result, f"ATR突变 当前是均值{atr_spike_ratio:.1f}倍")
+                result.add_layer_result("order", f"ATR突变 {atr_spike_ratio:.1f}x")
+
+        case "atr_spike_check":
+            atr_spike_ratio = ctx.get("atr_spike_ratio", 1.0)
+            if atr_spike_ratio > threshold:
+                _apply_rule(rule, result, f"ATR突变倍数 {atr_spike_ratio:.1f}x 超过阈值 {threshold:.1f}x")
+                result.add_layer_result("order", f"ATR突变 {atr_spike_ratio:.1f}x")
 
 
 # ---------------------------------------------------------------------------

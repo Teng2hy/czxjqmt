@@ -404,3 +404,58 @@ export interface LiveGuardChecklist {
   failed_count: number;
   passed_count: number;
 }
+
+// --- WebSocket 实时行情 ---
+export interface WsTickerData {
+  symbol: string;
+  last: number;
+  bid: number;
+  ask: number;
+  high24h: number;
+  low24h: number;
+  volume24h: number;
+  change24h: number;
+  timestamp: number;
+}
+
+export interface WsKlineData {
+  symbol: string;
+  timeframe: string;
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+export type WsChannel = 'ticker' | 'kline' | 'trade';
+
+export interface WsSubscription {
+  channel: WsChannel;
+  symbol: string;
+  timeframe?: string;
+}
+
+export interface WsConnectionState {
+  status: 'connecting' | 'connected' | 'disconnected' | 'reconnecting';
+  lastMessageAt: number | null;
+  subscriptions: string[];
+}
+
+// --- 批量订单 ---
+export interface BatchOrderItem {
+  symbol: string;
+  side: OrderSide;
+  order_type: OrderType;
+  quantity: number;
+  price?: number;
+  strategy_id?: string;
+}
+
+export interface BatchOrderResult {
+  total: number;
+  succeeded: number;
+  failed: number;
+  results: { symbol: string; side: string; success: boolean; order_id?: string; error?: string }[];
+}

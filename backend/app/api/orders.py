@@ -1,10 +1,12 @@
 """Orders API — full CRUD + execution endpoints.
 
 Supports:
-- List orders (paginated)
+- List orders (paginated, filterable)
 - Create and submit order (through execution pipeline)
+- Batch create/cancel orders
 - Cancel order
 - Sync order status
+- Order timeout/retry handling
 - SSE real-time ticker stream
 """
 from __future__ import annotations
@@ -12,16 +14,20 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from datetime import datetime, timezone, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_db
 from app.models import Order, OrderIntent
-from app.schemas import ApiResponse, PaginatedResponse, OrderOut, OrderCreate, OrderIntentCreate
+from app.schemas import (
+    ApiResponse, PaginatedResponse, OrderOut, OrderCreate, OrderIntentCreate,
+    BatchOrderCreate, BatchCancelRequest, BatchCancelResult, OrderCancelResult,
+)
 from app.services.execution import ExecutionService, ExecutionError
 from app.services.sse_market import sse_manager, get_ticker_cache
 
@@ -35,19 +41,49 @@ async def list_orders(
     page_size: int = Query(20, ge=1, le=100),
     status: str | None = None,
     account_id: str | None = None,
+    symbol: str | None = None,
+    side: str | None = None,
+    strategy_id: str | None = None,
+    is_paper: bool | None = None,
+    start_date: str | None = None,  # ISO format: 2024-01-01
+    end_date: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
-    """List orders with optional filtering."""
+    """List orders with comprehensive filtering."""
     offset = (page - 1) * page_size
     q = select(Order)
     count_q = select(func.count()).select_from(Order)
 
+    conditions = []
     if status:
-        q = q.where(Order.status == status)
-        count_q = count_q.where(Order.status == status)
+        conditions.append(Order.status == status)
     if account_id:
-        q = q.where(Order.account_id == account_id)
-        count_q = count_q.where(Order.account_id == account_id)
+        conditions.append(Order.account_id == account_id)
+    if symbol:
+        conditions.append(Order.symbol == symbol)
+    if side:
+        conditions.append(Order.side == side)
+    if strategy_id:
+        conditions.append(Order.strategy_id == strategy_id)
+    if is_paper is not None:
+        conditions.append(Order.is_paper == is_paper)
+    if start_date:
+        try:
+            sd = datetime.fromisoformat(start_date).replace(tzinfo=timezone.utc)
+            conditions.append(Order.created_at >= sd)
+        except ValueError:
+            pass
+    if end_date:
+        try:
+            ed = datetime.fromisoformat(end_date).replace(tzinfo=timezone.utc) + timedelta(days=1)
+            conditions.append(Order.created_at < ed)
+        except ValueError:
+            pass
+
+    if conditions:
+        combined = and_(*conditions)
+        q = q.where(combined)
+        count_q = count_q.where(combined)
 
     total_q = await db.execute(count_q)
     total = total_q.scalar() or 0
@@ -88,6 +124,76 @@ async def create_order(body: OrderCreate, db: AsyncSession = Depends(get_db)):
         await db.rollback()
         logger.error("Order creation failed: %s", e)
         raise HTTPException(status_code=500, detail=f"订单创建失败: {str(e)}")
+
+
+@router.post("/orders/batch", response_model=ApiResponse[list[OrderOut]], status_code=201)
+async def batch_create_orders(body: BatchOrderCreate, db: AsyncSession = Depends(get_db)):
+    """Create multiple orders at once (e.g. for grid strategies).
+
+    Each order goes through the full execution pipeline.
+    """
+    svc = ExecutionService(db)
+    results = []
+    errors = []
+
+    for i, item in enumerate(body.orders):
+        try:
+            order = await svc.submit_order(
+                strategy_id=body.strategy_id,
+                account_id=body.account_id or "",
+                symbol=item.symbol,
+                side=item.side,
+                order_type=item.order_type,
+                quantity=item.quantity,
+                price=item.price,
+                is_paper=body.is_paper,
+            )
+            results.append(order)
+        except (ExecutionError, Exception) as e:
+            logger.warning("Batch order %d failed: %s", i, e)
+            errors.append({"index": i, "symbol": item.symbol, "error": str(e)})
+
+    try:
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail=f"批量下单提交失败: {str(e)}")
+
+    return ApiResponse(data={
+        "orders": [OrderOut.model_validate(o) for o in results],
+        "errors": errors,
+        "total": len(body.orders),
+        "success": len(results),
+        "failed": len(errors),
+    })
+
+
+@router.post("/orders/batch-cancel", response_model=ApiResponse[BatchCancelResult])
+async def batch_cancel_orders(body: BatchCancelRequest, db: AsyncSession = Depends(get_db)):
+    """Cancel multiple orders at once."""
+    svc = ExecutionService(db)
+    cancelled = 0
+    failed = 0
+    results = []
+
+    for order_id in body.order_ids:
+        try:
+            order = await svc.cancel_order(order_id)
+            cancelled += 1
+            results.append(OrderCancelResult(id=order_id, status=order.status, message="已撤销"))
+        except Exception as e:
+            failed += 1
+            results.append(OrderCancelResult(id=order_id, status="error", message=str(e)))
+
+    try:
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+
+    return ApiResponse(data=BatchCancelResult(
+        total=len(body.order_ids), cancelled=cancelled, failed=failed, results=results,
+    ))
 
 
 @router.post("/orders/intent", response_model=ApiResponse[dict])
@@ -139,6 +245,42 @@ async def sync_order(order_id: str, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@router.post("/orders/{order_id}/retry", response_model=ApiResponse[OrderOut])
+async def retry_order(order_id: str, db: AsyncSession = Depends(get_db)):
+    """Retry a failed order (only for specific error types: timeout, network)."""
+    result = await db.execute(select(Order).where(Order.id == order_id))
+    order = result.scalar_one_or_none()
+    if not order:
+        raise HTTPException(status_code=404, detail="订单不存在")
+
+    retryable_statuses = ["rejected", "error", "expired"]
+    if order.status not in retryable_statuses:
+        raise HTTPException(status_code=400, detail=f"订单状态 {order.status} 不可重试")
+
+    retryable_errors = ["timeout", "network", "connection", "rate_limit", "temporary"]
+    error_msg = (order.error_message or "").lower()
+    if not any(e in error_msg for e in retryable_errors):
+        raise HTTPException(status_code=400, detail="此错误类型不可重试，仅支持网络/超时类错误")
+
+    svc = ExecutionService(db)
+    try:
+        new_order = await svc.submit_order(
+            strategy_id=order.strategy_id,
+            account_id=order.account_id or "",
+            symbol=order.symbol,
+            side=order.side,
+            order_type=order.order_type,
+            quantity=order.quantity,
+            price=order.price,
+            is_paper=order.is_paper,
+        )
+        await db.commit()
+        return ApiResponse(data=OrderOut.model_validate(new_order))
+    except ExecutionError as e:
+        await db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.post("/orders/sync-all", response_model=ApiResponse[list[dict]])
 async def sync_all_orders(account_id: str, db: AsyncSession = Depends(get_db)):
     """Sync all pending orders for an account."""
@@ -150,6 +292,45 @@ async def sync_all_orders(account_id: str, db: AsyncSession = Depends(get_db)):
     except Exception as e:
         await db.rollback()
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/orders/timeout-check", response_model=ApiResponse[dict])
+async def check_order_timeouts(
+    max_age_minutes: int = Query(30, ge=1, description="Max age in minutes for pending orders"),
+    account_id: str | None = None,
+    db: AsyncSession = Depends(get_db),
+):
+    """Check and mark timed-out orders (pending orders older than max_age_minutes)."""
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=max_age_minutes)
+
+    q = select(Order).where(
+        and_(
+            Order.status.in_(["pending", "submitted"]),
+            Order.created_at < cutoff,
+            Order.is_paper == False,
+        )
+    )
+    if account_id:
+        q = q.where(Order.account_id == account_id)
+
+    result = await db.execute(q)
+    timed_out = result.scalars().all()
+
+    marked = 0
+    for order in timed_out:
+        order.status = "expired"
+        order.error_message = f"Order timed out after {max_age_minutes} minutes"
+        order.updated_at = datetime.now(timezone.utc)
+        marked += 1
+
+    if marked > 0:
+        await db.commit()
+
+    return ApiResponse(data={
+        "checked": True,
+        "timed_out": marked,
+        "cutoff_minutes": max_age_minutes,
+    })
 
 
 # ------------------------------------------------------------------
@@ -174,17 +355,14 @@ async def ticker_stream(symbol: str = "BTC/USDT", exchange: str = "gate"):
         try:
             while True:
                 try:
-                    # Wait for data with timeout
                     data = await asyncio.wait_for(queue.get(), timeout=30.0)
                     yield f"data: {json.dumps(data)}\n\n"
                 except asyncio.TimeoutError:
-                    # Send keepalive
                     yield f": keepalive\n\n"
         except asyncio.CancelledError:
             pass
         finally:
             sse_manager.unsubscribe(symbol, queue)
-            # Stop polling if no more clients
             if sse_manager.client_count == 0:
                 await sse_manager.stop_polling()
 
