@@ -213,7 +213,7 @@ export default function MarketPage() {
                 title={<span style={{ color: '#8c8c8c' }}>最新价</span>}
                 value={ticker.last}
                 precision={2}
-                valueStyle={{ color: isUp ? '#52c41a' : '#ff4d4f', fontSize: 28, fontWeight: 700 }}
+                styles={{ content: { color: isUp ? '#52c41a' : '#ff4d4f', fontSize: 28, fontWeight: 700 } }}
                 prefix={isUp ? <CaretUpOutlined /> : <CaretDownOutlined />}
                 suffix="USDT"
               />
@@ -223,7 +223,7 @@ export default function MarketPage() {
                 title={<span style={{ color: '#8c8c8c' }}>24h涨跌</span>}
                 value={changePct}
                 precision={2}
-                valueStyle={{ color: isUp ? '#52c41a' : '#ff4d4f' }}
+                styles={{ content: { color: isUp ? '#52c41a' : '#ff4d4f' } }}
                 suffix="%"
               />
             </Col>
@@ -232,7 +232,7 @@ export default function MarketPage() {
                 title={<span style={{ color: '#8c8c8c' }}>24h最高</span>}
                 value={ticker.high24h}
                 precision={2}
-                valueStyle={{ color: '#e0e0e0' }}
+                styles={{ content: { color: '#e0e0e0' } }}
               />
             </Col>
             <Col>
@@ -240,7 +240,7 @@ export default function MarketPage() {
                 title={<span style={{ color: '#8c8c8c' }}>24h最低</span>}
                 value={ticker.low24h}
                 precision={2}
-                valueStyle={{ color: '#e0e0e0' }}
+                styles={{ content: { color: '#e0e0e0' } }}
               />
             </Col>
             <Col>
@@ -248,7 +248,7 @@ export default function MarketPage() {
                 title={<span style={{ color: '#8c8c8c' }}>24h成交量</span>}
                 value={ticker.volume24h}
                 precision={2}
-                valueStyle={{ color: '#e0e0e0' }}
+                styles={{ content: { color: '#e0e0e0' } }}
               />
             </Col>
           </Row>
