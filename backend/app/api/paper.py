@@ -1,31 +1,61 @@
 """Paper trading API."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter
 
 from app.paper import get_paper_broker
-from app.schemas import (
-    ApiResponse, PaperOrderOut, PaperOrderRequest, PaperPositionOut, PaperStateOut,
-)
+from app.schemas import ApiResponse, PaperOrderRequest
+from app.schemas.common import ApiResponse
 
 router = APIRouter()
 
 
-@router.get("/paper", response_model=ApiResponse[PaperStateOut])
+@router.get("/paper")
 async def get_paper_state():
     broker = get_paper_broker()
-    state = await broker.get_state()
-    return ApiResponse(data=PaperStateOut(
-        positions=[PaperPositionOut.model_validate(p) for p in state["positions"]],
-        orders=[PaperOrderOut.model_validate(o) for o in state["orders"]],
-        balance=state["balance"],
-    ))
+    state = broker.get_state()
+    # Map broker state to API-friendly format
+    positions = []
+    for p in state.get("positions", []):
+        positions.append({
+            "symbol": p.get("symbol", ""),
+            "side": p.get("side", ""),
+            "quantity": str(p.get("quantity", 0)),
+            "entry_price": str(p.get("entry_price", 0)),
+            "unrealized_pnl": str(p.get("unrealized_pnl", 0)),
+            "stop_loss": str(p["stop_loss"]) if p.get("stop_loss") else None,
+            "take_profit": str(p["take_profit"]) if p.get("take_profit") else None,
+        })
+
+    orders = []
+    for o in state.get("open_orders", []):
+        orders.append({
+            "id": str(o.get("id", "")),
+            "symbol": o.get("symbol", ""),
+            "side": o.get("side", ""),
+            "order_type": o.get("type", "market"),
+            "quantity": str(o.get("quantity", 0)),
+            "price": str(o["price"]) if o.get("price") else None,
+            "status": o.get("status", ""),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+
+    return ApiResponse(data={
+        "positions": positions,
+        "orders": orders,
+        "balance": state.get("balance", 0),
+        "initial_balance": state.get("initial_balance", 0),
+        "realized_pnl": state.get("realized_pnl", 0),
+        "total_commission": state.get("total_commission", 0),
+    })
 
 
-@router.post("/paper/orders", response_model=ApiResponse[PaperOrderOut], status_code=201)
+@router.post("/paper/orders", status_code=201)
 async def create_paper_order(body: PaperOrderRequest):
     broker = get_paper_broker()
-    order = await broker.submit_order(
+    order = broker.submit_order(
         symbol=body.symbol,
         side=body.side,
         order_type=body.order_type,
@@ -33,29 +63,23 @@ async def create_paper_order(body: PaperOrderRequest):
         price=body.price,
         strategy_id=body.strategy_id or "manual",
     )
-    return ApiResponse(data=PaperOrderOut.model_validate({
-        "id": order.id,
-        "intent_id": order.intent_id,
-        "strategy_id": order.strategy_id,
-        "account_id": order.account_id,
-        "exchange_order_id": order.exchange_order_id,
-        "symbol": order.symbol,
-        "side": order.side,
-        "order_type": order.order_type,
-        "quantity": str(order.quantity),
-        "price": str(order.price),
-        "filled_quantity": str(order.filled_quantity),
-        "avg_fill_price": str(order.avg_fill_price),
-        "fee": str(order.fee),
-        "status": order.status,
-        "error_message": order.error_message,
-        "is_paper": order.is_paper,
-        "created_at": order.created_at.isoformat(),
-        "updated_at": order.updated_at.isoformat(),
-    }))
+    # Convert order object to dict
+    result = {
+        "id": str(getattr(order, "id", "")),
+        "symbol": getattr(order, "symbol", ""),
+        "side": getattr(order, "side", ""),
+        "order_type": getattr(order, "order_type", "market"),
+        "quantity": str(getattr(order, "quantity", 0)),
+        "price": str(getattr(order, "price", "")) if getattr(order, "price", None) else None,
+        "filled_quantity": str(getattr(order, "filled_quantity", 0)),
+        "avg_fill_price": str(getattr(order, "avg_fill_price", "")) if getattr(order, "avg_fill_price", None) else None,
+        "status": getattr(order, "status", ""),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    return ApiResponse(data=result)
 
 
-@router.post("/paper/reset", response_model=ApiResponse[dict])
+@router.post("/paper/reset")
 async def reset_paper():
     from app.core.config import get_settings
     from app.paper import PaperBroker

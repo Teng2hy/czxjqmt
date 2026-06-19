@@ -266,9 +266,46 @@ export interface PaperOrderRequest {
   price?: number;
 }
 
+export interface PaperPosition {
+  id: string;
+  account_id: string | null;
+  strategy_id: string | null;
+  symbol: string;
+  side: string;
+  quantity: string;
+  entry_price: string;
+  mark_price: string | null;
+  unrealized_pnl: string | null;
+  leverage: number;
+  is_paper: boolean;
+  opened_at: string;
+  updated_at: string | null;
+}
+
+export interface PaperOrder {
+  id: string;
+  intent_id: string | null;
+  strategy_id: string | null;
+  account_id: string | null;
+  exchange_order_id: string | null;
+  symbol: string;
+  side: string;
+  order_type: string;
+  quantity: string;
+  price: string | null;
+  filled_quantity: string;
+  avg_fill_price: string | null;
+  fee: string | null;
+  status: string;
+  error_message: string | null;
+  is_paper: boolean;
+  created_at: string;
+  updated_at: string | null;
+}
+
 export interface PaperState {
-  positions: Position[];
-  orders: Order[];
+  positions: PaperPosition[];
+  orders: PaperOrder[];
   balance: number;
 }
 
@@ -458,4 +495,70 @@ export interface BatchOrderResult {
   succeeded: number;
   failed: number;
   results: { symbol: string; side: string; success: boolean; order_id?: string; error?: string }[];
+}
+
+// --- 回测增强 ---
+export interface BacktestDetail {
+  id: string;
+  strategy_id: string;
+  symbol: string;
+  timeframe: Timeframe;
+  start_date: string;
+  end_date: string;
+  initial_capital: number;
+  final_capital: number;
+  total_return: number;
+  max_drawdown: number;
+  win_rate: number;
+  profit_factor: number;
+  sharpe_ratio: number | null;
+  sortino_ratio: number | null;
+  calmar_ratio: number | null;
+  total_trades: number;
+  avg_profit: number | null;
+  avg_loss: number | null;
+  max_consecutive_wins: number | null;
+  max_consecutive_losses: number | null;
+  params_json: Record<string, unknown> | null;
+  equity_curve: number[] | null;
+  drawdown_curve: number[] | null;
+  daily_pnl: number[] | null;
+  pnl_distribution: number[] | null;
+  status: BacktestStatus;
+  created_at: string;
+}
+
+export interface ParamOptimizeRequest {
+  strategy_type: StrategyType;
+  symbol: string;
+  timeframe: Timeframe;
+  start_date: string;
+  end_date: string;
+  initial_capital: number;
+  base_params: Record<string, unknown>;
+  param_ranges: Record<string, number[]>;
+  optimize_target: 'total_return' | 'sharpe_ratio' | 'win_rate';
+}
+
+export interface ParamOptimizeResult {
+  best_params: Record<string, unknown>;
+  best_score: number;
+  optimize_target: string;
+  total_combinations: number;
+  results: {
+    params: Record<string, unknown>;
+    total_return: number;
+    sharpe_ratio: number | null;
+    win_rate: number;
+    max_drawdown: number;
+    total_trades: number;
+  }[];
+}
+
+// --- 交易所配置 ---
+export interface ExchangeInfo {
+  slug: ExchangeSlug;
+  name: string;
+  capabilities: string[];
+  fee_rates: { maker: number; taker: number };
 }

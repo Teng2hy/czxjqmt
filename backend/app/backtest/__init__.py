@@ -1,13 +1,15 @@
-"""Backtest engine — historical K-line simulation.
+"""Backtest engine — historical K-line simulation with comprehensive metrics.
 
 Runs a strategy over historical OHLCV data and produces performance metrics:
-total return, max drawdown, win rate, profit factor, Sharpe ratio.
+total return, max drawdown, win rate, profit factor, Sharpe ratio,
+Sortino ratio, Calmar ratio, and more.
 """
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Literal
+from typing import Any, Literal
 
 Timeframe = Literal["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"]
 
@@ -33,25 +35,66 @@ class Trade:
     entry_time: datetime
     exit_time: datetime
     pnl: float = 0.0
+    commission: float = 0.0
 
     def __post_init__(self) -> None:
         if self.side == "long":
-            self.pnl = (self.exit_price - self.entry_price) * self.quantity
+            self.pnl = (self.exit_price - self.entry_price) * self.quantity - self.commission
         else:
-            self.pnl = (self.entry_price - self.exit_price) * self.quantity
+            self.pnl = (self.entry_price - self.exit_price) * self.quantity - self.commission
+
+
+@dataclass
+class DailyPnl:
+    """Daily profit/loss summary."""
+    date: str  # YYYY-MM-DD
+    pnl: float
+    trades: int
+    equity: float
 
 
 @dataclass
 class BacktestResult:
-    """Aggregated backtest output."""
+    """Aggregated backtest output with comprehensive metrics."""
+    # Basic metrics
     total_return: float = 0.0
     max_drawdown: float = 0.0
     win_rate: float = 0.0
     profit_factor: float = 0.0
     sharpe_ratio: float = 0.0
     total_trades: int = 0
+    initial_capital: float = 100000.0
+    final_equity: float = 100000.0
+
+    # Extended metrics
+    sortino_ratio: float = 0.0
+    calmar_ratio: float = 0.0
+    avg_win: float = 0.0
+    avg_loss: float = 0.0
+    max_consecutive_wins: int = 0
+    max_consecutive_losses: int = 0
+    avg_trade_duration_bars: float = 0.0
+
+    # Data series
     trades: list[Trade] = field(default_factory=list)
     equity_curve: list[float] = field(default_factory=list)
+    drawdown_curve: list[float] = field(default_factory=list)
+    daily_pnl: list[DailyPnl] = field(default_factory=list)
+    pnl_distribution: list[float] = field(default_factory=list)  # Individual trade PnLs
+    trade_count_by_day: dict[str, int] = field(default_factory=dict)
+    trade_count_by_week: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
+class ParamOptimizeResult:
+    """Result of parameter grid search optimization."""
+    param_combination: dict
+    total_return: float
+    sharpe_ratio: float
+    max_drawdown: float
+    win_rate: float
+    total_trades: int
+    profit_factor: float
 
 
 def run_backtest(
@@ -59,33 +102,34 @@ def run_backtest(
     strategy_type: str,
     params: dict,
     initial_capital: float = 100000.0,
+    commission_rate: float = 0.001,
 ) -> BacktestResult:
-    """Run a backtest over historical klines.
+    """Run a backtest over historical klines with commission model.
 
     Args:
         klines: Historical OHLCV bars sorted by time ascending.
-        strategy_type: Strategy template key (grid/macd/bollinger/rsi/ma_cross).
+        strategy_type: Strategy template key.
         params: Strategy parameters.
         initial_capital: Starting balance.
+        commission_rate: Commission rate per trade (default 0.1%).
 
     Returns:
         BacktestResult with all computed metrics.
     """
     if len(klines) < 2:
-        return BacktestResult()
+        return BacktestResult(initial_capital=initial_capital, final_equity=initial_capital)
 
     trades: list[Trade] = []
     equity = initial_capital
     equity_curve = [equity]
     peak_equity = equity
     max_drawdown = 0.0
+    drawdown_curve = [0.0]
 
-    # Simple strategy simulation based on type
     position: dict | None = None
 
     for i in range(1, len(klines)):
         bar = klines[i]
-        prev = klines[i - 1]
 
         # Generate signals
         signal = _generate_signal(strategy_type, params, klines[: i + 1])
@@ -93,6 +137,8 @@ def run_backtest(
         # Close existing position on opposite signal
         if position and signal != position["side"]:
             exit_price = bar.close
+            notional = exit_price * position["quantity"]
+            commission = notional * commission_rate
             trade = Trade(
                 entry_price=position["entry_price"],
                 exit_price=exit_price,
@@ -100,6 +146,7 @@ def run_backtest(
                 side=position["side"],
                 entry_time=position["entry_time"],
                 exit_time=bar.timestamp,
+                commission=commission + position.get("entry_commission", 0),
             )
             trades.append(trade)
             equity += trade.pnl
@@ -108,24 +155,31 @@ def run_backtest(
         # Open new position
         if not position and signal:
             quantity = _calc_position_size(strategy_type, params, equity, bar.close)
-            position = {
-                "side": signal,
-                "entry_price": bar.close,
-                "quantity": quantity,
-                "entry_time": bar.timestamp,
-            }
+            if quantity > 0:
+                notional = bar.close * quantity
+                entry_commission = notional * commission_rate
+                position = {
+                    "side": signal,
+                    "entry_price": bar.close,
+                    "quantity": quantity,
+                    "entry_time": bar.timestamp,
+                    "entry_commission": entry_commission,
+                }
 
         # Track drawdown
         equity_curve.append(equity)
         if equity > peak_equity:
             peak_equity = equity
         dd = (peak_equity - equity) / peak_equity if peak_equity > 0 else 0
+        drawdown_curve.append(dd)
         if dd > max_drawdown:
             max_drawdown = dd
 
     # Close any open position at last price
     if position:
         last_price = klines[-1].close
+        notional = last_price * position["quantity"]
+        commission = notional * commission_rate
         trade = Trade(
             entry_price=position["entry_price"],
             exit_price=last_price,
@@ -133,13 +187,60 @@ def run_backtest(
             side=position["side"],
             entry_time=position["entry_time"],
             exit_time=klines[-1].timestamp,
+            commission=commission + position.get("entry_commission", 0),
         )
         trades.append(trade)
         equity += trade.pnl
         equity_curve.append(equity)
+        drawdown_curve.append(drawdown_curve[-1])
 
-    # Compute metrics
-    return _compute_metrics(trades, equity, initial_capital, max_drawdown, equity_curve)
+    # Compute comprehensive metrics
+    return _compute_metrics(trades, equity, initial_capital, max_drawdown, equity_curve, drawdown_curve)
+
+
+def run_param_optimization(
+    klines: list[KlineBar],
+    strategy_type: str,
+    param_grid: dict[str, list[Any]],
+    initial_capital: float = 100000.0,
+    optimize_target: str = "sharpe_ratio",
+) -> list[ParamOptimizeResult]:
+    """Run parameter grid search optimization.
+
+    Args:
+        klines: Historical OHLCV bars.
+        strategy_type: Strategy template key.
+        param_grid: Dict of param_name -> list of values to try.
+        initial_capital: Starting balance.
+        optimize_target: Metric to optimize ("sharpe_ratio", "total_return", "win_rate").
+
+    Returns:
+        List of ParamOptimizeResult sorted by optimize_target descending.
+    """
+    # Generate all combinations
+    param_names = list(param_grid.keys())
+    param_values = list(param_grid.values())
+    combinations = list(itertools.product(*param_values))
+
+    results: list[ParamOptimizeResult] = []
+
+    for combo in combinations:
+        params = dict(zip(param_names, combo))
+        result = run_backtest(klines, strategy_type, params, initial_capital)
+        opt = ParamOptimizeResult(
+            param_combination=params,
+            total_return=result.total_return,
+            sharpe_ratio=result.sharpe_ratio,
+            max_drawdown=result.max_drawdown,
+            win_rate=result.win_rate,
+            total_trades=result.total_trades,
+            profit_factor=result.profit_factor,
+        )
+        results.append(opt)
+
+    # Sort by target metric descending
+    results.sort(key=lambda r: getattr(r, optimize_target, 0), reverse=True)
+    return results
 
 
 def _generate_signal(
@@ -173,7 +274,7 @@ def _generate_signal(
 def _signal_ma_cross(prices: list[float], params: dict) -> str | None:
     fast_period = params.get("fastPeriod", 5)
     slow_period = params.get("slowPeriod", 20)
-    if len(prices) < slow_period:
+    if len(prices) < slow_period + 1:
         return None
     fast_ma = sum(prices[-fast_period:]) / fast_period
     slow_ma = sum(prices[-slow_period:]) / slow_period
@@ -309,13 +410,19 @@ def _compute_metrics(
     initial_capital: float,
     max_drawdown: float,
     equity_curve: list[float],
+    drawdown_curve: list[float],
 ) -> BacktestResult:
-    """Compute performance metrics from trade list."""
+    """Compute comprehensive performance metrics from trade list."""
+    total_return = (final_equity - initial_capital) / initial_capital if initial_capital else 0
+
     if not trades:
         return BacktestResult(
-            total_return=(final_equity - initial_capital) / initial_capital if initial_capital else 0,
+            total_return=total_return,
             max_drawdown=max_drawdown,
             equity_curve=equity_curve,
+            drawdown_curve=drawdown_curve,
+            initial_capital=initial_capital,
+            final_equity=final_equity,
         )
 
     wins = [t for t in trades if t.pnl > 0]
@@ -325,24 +432,61 @@ def _compute_metrics(
 
     win_rate = len(wins) / len(trades) if trades else 0
     profit_factor = total_gain / total_loss if total_loss > 0 else float("inf")
-    total_return = (final_equity - initial_capital) / initial_capital if initial_capital else 0
+    avg_win = total_gain / len(wins) if wins else 0.0
+    avg_loss = total_loss / len(losses) if losses else 0.0
 
-    # Sharpe ratio (simplified, assuming daily bars)
-    if len(equity_curve) > 1:
-        returns = [
-            (equity_curve[i] - equity_curve[i - 1]) / equity_curve[i - 1]
-            for i in range(1, len(equity_curve))
-            if equity_curve[i - 1] != 0
-        ]
-        if returns:
-            avg_return = sum(returns) / len(returns)
-            variance = sum((r - avg_return) ** 2 for r in returns) / len(returns)
-            std_return = variance**0.5
-            sharpe = (avg_return / std_return) * (252**0.5) if std_return > 0 else 0
+    # Consecutive wins/losses
+    max_consec_wins = 0
+    max_consec_losses = 0
+    current_wins = 0
+    current_losses = 0
+    for t in trades:
+        if t.pnl > 0:
+            current_wins += 1
+            current_losses = 0
+            max_consec_wins = max(max_consec_wins, current_wins)
         else:
-            sharpe = 0.0
-    else:
-        sharpe = 0.0
+            current_losses += 1
+            current_wins = 0
+            max_consec_losses = max(max_consec_losses, current_losses)
+
+    # Average trade duration (in bars — approximate from timestamps)
+    durations: list[float] = []
+    for t in trades:
+        if t.entry_time and t.exit_time:
+            # Convert to bar count approximation
+            dur_hours = (t.exit_time - t.entry_time).total_seconds() / 3600
+            durations.append(dur_hours)
+    avg_duration = sum(durations) / len(durations) if durations else 0.0
+
+    # Sharpe ratio (annualized, assuming daily returns)
+    sharpe = _calc_sharpe(equity_curve)
+
+    # Sortino ratio (only penalize downside volatility)
+    sortino = _calc_sortino(equity_curve)
+
+    # Calmar ratio (annualized return / max drawdown)
+    calmar = abs(total_return / max_drawdown) if max_drawdown > 0 else 0.0
+    # Annualize return (assume ~252 trading days, data might be daily)
+    if len(equity_curve) > 1:
+        trading_days = len(equity_curve) - 1
+        annualized_return = (1 + total_return) ** (252 / max(trading_days, 1)) - 1
+        calmar = abs(annualized_return / max_drawdown) if max_drawdown > 0 else 0.0
+
+    # PnL distribution
+    pnl_distribution = [t.pnl for t in trades]
+
+    # Daily PnL
+    daily_pnl = _calc_daily_pnl(trades)
+
+    # Trade count by day/week
+    trade_count_by_day: dict[str, int] = {}
+    trade_count_by_week: dict[str, int] = {}
+    for t in trades:
+        day_key = t.exit_time.strftime("%Y-%m-%d") if t.exit_time else "unknown"
+        week_key = t.exit_time.strftime("%Y-W%W") if t.exit_time else "unknown"
+        trade_count_by_day[day_key] = trade_count_by_day.get(day_key, 0) + 1
+        trade_count_by_week[week_key] = trade_count_by_week.get(week_key, 0) + 1
 
     return BacktestResult(
         total_return=total_return,
@@ -350,7 +494,75 @@ def _compute_metrics(
         win_rate=win_rate,
         profit_factor=profit_factor,
         sharpe_ratio=sharpe,
+        sortino_ratio=sortino,
+        calmar_ratio=calmar,
+        avg_win=avg_win,
+        avg_loss=avg_loss,
+        max_consecutive_wins=max_consec_wins,
+        max_consecutive_losses=max_consec_losses,
+        avg_trade_duration_bars=avg_duration,
         total_trades=len(trades),
+        initial_capital=initial_capital,
+        final_equity=final_equity,
         trades=trades,
         equity_curve=equity_curve,
+        drawdown_curve=drawdown_curve,
+        daily_pnl=daily_pnl,
+        pnl_distribution=pnl_distribution,
+        trade_count_by_day=trade_count_by_day,
+        trade_count_by_week=trade_count_by_week,
     )
+
+
+def _calc_sharpe(equity_curve: list[float], risk_free_rate: float = 0.0) -> float:
+    """Calculate annualized Sharpe ratio."""
+    if len(equity_curve) < 2:
+        return 0.0
+    returns = [
+        (equity_curve[i] - equity_curve[i - 1]) / equity_curve[i - 1]
+        for i in range(1, len(equity_curve))
+        if equity_curve[i - 1] != 0
+    ]
+    if not returns:
+        return 0.0
+    avg_return = sum(returns) / len(returns) - risk_free_rate / 252
+    variance = sum((r - sum(returns) / len(returns)) ** 2 for r in returns) / len(returns)
+    std_return = variance**0.5
+    return (avg_return / std_return) * (252**0.5) if std_return > 0 else 0.0
+
+
+def _calc_sortino(equity_curve: list[float], risk_free_rate: float = 0.0) -> float:
+    """Calculate annualized Sortino ratio (only downside deviation)."""
+    if len(equity_curve) < 2:
+        return 0.0
+    returns = [
+        (equity_curve[i] - equity_curve[i - 1]) / equity_curve[i - 1]
+        for i in range(1, len(equity_curve))
+        if equity_curve[i - 1] != 0
+    ]
+    if not returns:
+        return 0.0
+    avg_return = sum(returns) / len(returns) - risk_free_rate / 252
+    threshold = risk_free_rate / 252
+    downside = [min(0, r - threshold) ** 2 for r in returns]
+    downside_std = (sum(downside) / len(downside)) ** 0.5 if downside else 0.0
+    return (avg_return / downside_std) * (252**0.5) if downside_std > 0 else 0.0
+
+
+def _calc_daily_pnl(trades: list[Trade]) -> list[DailyPnl]:
+    """Calculate daily PnL summary from trades."""
+    by_date: dict[str, list[Trade]] = {}
+    for t in trades:
+        key = t.exit_time.strftime("%Y-%m-%d") if t.exit_time else "unknown"
+        by_date.setdefault(key, []).append(t)
+
+    result: list[DailyPnl] = []
+    for date in sorted(by_date.keys()):
+        day_trades = by_date[date]
+        result.append(DailyPnl(
+            date=date,
+            pnl=sum(t.pnl for t in day_trades),
+            trades=len(day_trades),
+            equity=0.0,  # filled by caller if needed
+        ))
+    return result
