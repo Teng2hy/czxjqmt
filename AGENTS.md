@@ -9,6 +9,8 @@
 - **前端**: React 19 + TypeScript + Ant Design 5 + Next.js 16
 - **数据库**: PostgreSQL (Supabase)
 - **包管理**: pnpm (前端), pip (后端)
+- **部署**: Docker Compose (backend + frontend + postgres + redis + worker + nginx)
+- **数据库迁移**: Alembic
 
 ### 核心原则
 1. **策略层不关心交易所差异** — 统一通过 `ExchangeAdapter` 接口交互
@@ -25,7 +27,7 @@
 ├── backend/                     # Python FastAPI 后端
 │   ├── app/
 │   │   ├── api/                 # API 路由 (18个端点组)
-│   │   ├── core/                # 配置、安全、加密
+│   │   ├── core/                # 配置、安全、加密、中间件、限流
 │   │   ├── db/                  # 数据库连接
 │   │   ├── models/              # SQLAlchemy ORM 模型 (14张表)
 │   │   ├── schemas/             # Pydantic v2 请求/响应模型
@@ -50,9 +52,12 @@
 │   │       ├── sse_market.py    # SSE实时行情推送
 │   │       ├── strategy.py      # 策略版本管理
 │   │       └── symbol.py        # 交易对格式映射
+│   ├── alembic/                # 数据库迁移
+│   ├── init_db.py              # 数据库初始化脚本
 │   ├── main.py                  # FastAPI 入口 (含默认风控规则初始化)
 │   └── requirements.txt
 ├── src/                         # Next.js 前端
+│   ├── components/             # 通用组件 (NotificationProvider/PageWrapper)
 │   ├── app/
 │   │   ├── (dashboard)/         # 带侧边栏布局页面
 │   │   │   └── dashboard/       # 11个子页面
@@ -68,6 +73,14 @@
 │   ├── types/index.ts           # 全局类型定义
 │   └── server.ts               # 自定义服务器 (含API代理)
 ├── scripts/                     # 启动/构建脚本
+├── Dockerfile                   # 多阶段Docker构建
+├── docker-compose.yml           # Docker Compose编排(6服务)
+├── .env.example                 # 环境变量模板
+├── alembic.ini                  # Alembic配置
+├── README.md                    # 项目说明
+├── ARCHITECTURE.md              # 架构文档
+├── DEPLOYMENT.md                # 部署文档
+├── API.md                       # API文档
 └── .coze                        # 项目配置
 ```
 
@@ -223,6 +236,17 @@
 - 类型检查: `pnpm ts-check`
 - Lint: `pnpm lint`
 - Python语法检查: `cd backend && python3 -c "from main import app; print('OK')"`
+- Docker部署: `docker-compose up -d`
+- 数据库迁移: `cd backend && alembic upgrade head`
+- 数据库初始化: `cd backend && python3 init_db.py`
+
+## 部署配置
+
+- Dockerfile: 多阶段构建（backend + frontend + worker）
+- docker-compose.yml: 6个服务（backend/frontend/postgres/redis/worker/nginx）
+- .env.example: 环境变量模板（复制为.env使用）
+- Alembic: 数据库版本迁移管理
+- init_db.py: 首次启动数据库初始化（默认交易所+风控规则）
 
 ## 编码规范
 
@@ -234,13 +258,19 @@
 - async/await 异步数据库操作
 - API 路由必须返回 ApiResponse(data=..., error=...)
 - 交易所适配器通过 `@register_adapter("slug")` 装饰器注册
+- 中间件: ErrorHandlerMiddleware(统一错误响应) + RequestLoggingMiddleware(请求日志)
+- 限流: RateLimiter (内存滑动窗口，默认60次/分钟)
+- CORS: 允许配置的前端域名
 
 ### 前端 (TypeScript)
 - 严格 TypeScript，禁止隐式 any
 - 统一使用 'use client' + Ant Design
 - Ant Design 5: `valueStyle` 已废弃，使用 `styles={{ content: {...} }}`
+- Ant Design 5: Spin `tip` 已废弃，使用 `description`
 - 状态管理使用 useState + fetch
 - API 调用统一通过 `/api/*` 前缀（服务器代理到 FastAPI:8000）
+- 通知系统: NotificationProvider + useNotifications() 全局弹窗
+- 页面加载: PageWrapper 组件统一 loading/error 状态
 - 使用 `src/lib/api-client.ts` 统一 API 客户端
 
 ## API 代理
