@@ -6,10 +6,16 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api import api_router
 from app.core.config import get_settings
-from app.core.middleware import ErrorHandlerMiddleware, RequestLoggingMiddleware
+from app.core.middleware import (
+    CacheControlMiddleware,
+    ErrorHandlerMiddleware,
+    RequestLoggingMiddleware,
+    SlowRequestMiddleware,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -54,7 +60,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Gzip compression for responses > 1KB
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
 # Request logging and error handling
+app.add_middleware(SlowRequestMiddleware)
+app.add_middleware(CacheControlMiddleware)
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(ErrorHandlerMiddleware)
 

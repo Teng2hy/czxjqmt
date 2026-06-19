@@ -8,7 +8,7 @@ from .position import PositionOut
 from .risk import RiskRuleCreate, RiskRuleOut, RiskEventOut
 from .backtest import BacktestRun, BacktestResultOut, BacktestDetailOut, ParamOptimizeRequest, ParamOptimizeOut
 from .paper import PaperOrderRequest, PaperOrderOut, PaperPositionOut, PaperStateOut
-from .dashboard import DashboardData
+from .dashboard import DashboardData, DashboardProData
 from .kline import KlineOut
 
 __all__ = [
@@ -21,6 +21,6 @@ __all__ = [
     "RiskRuleCreate", "RiskRuleOut", "RiskEventOut",
     "BacktestRun", "BacktestResultOut", "BacktestDetailOut", "ParamOptimizeRequest", "ParamOptimizeOut",
     "PaperOrderRequest", "PaperOrderOut", "PaperPositionOut", "PaperStateOut",
-    "DashboardData",
+    "DashboardData", "DashboardProData",
     "KlineOut",
 ]

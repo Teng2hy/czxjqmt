@@ -562,3 +562,49 @@ export interface ExchangeInfo {
   capabilities: string[];
   fee_rates: { maker: number; taker: number };
 }
+
+// --- 系统监控 ---
+export interface SystemStatusResponse {
+  overall_status: 'healthy' | 'degraded' | 'unhealthy';
+  timestamp: string;
+  system: {
+    python_version: string;
+    platform: string;
+    cpu_count: number;
+    uptime_seconds: number;
+  };
+  components: {
+    database: Record<string, unknown>;
+    circuit_breakers: Record<string, { name: string; state: string; failure_count: number }>;
+    alert_stats: { counts: Record<string, number>; total: number; active_rules: number };
+    connection_pool: Record<string, unknown>;
+    [key: string]: unknown;
+  };
+  alert_stats: { counts: Record<string, number>; total: number; active_rules: number };
+}
+
+export interface AlertItem {
+  id: string;
+  type: string;
+  level: string;
+  message: string;
+  detail: Record<string, unknown>;
+  created_at: number;
+}
+
+// --- Dashboard Pro ---
+export interface DashboardProData {
+  total_equity: number;
+  today_pnl: number;
+  total_return_pct: number;
+  active_strategies: number;
+  open_positions: number;
+  today_trades: number;
+  risk_level: string;
+  position_distribution: { symbol: string; value: number; pct: number }[];
+  pnl_distribution: { range: string; count: number }[];
+  equity_curve: { date: string; equity: number; pnl: number }[];
+  drawdown_curve: { date: string; drawdown: number }[];
+  recent_alerts: { id: string; level: string; severity: string; message: Record<string, unknown>; created_at: string }[];
+  strategy_performance: { name: string; type: string; pnl: number; win_rate: number; trades: number }[];
+}

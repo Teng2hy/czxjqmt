@@ -99,7 +99,7 @@ export default function DashboardPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <Title level={4} style={{ margin: 0, color: '#e0e0e0' }}>控制台</Title>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Tooltip title={tickerConnected ? '行情连接正常' : '行情连接断开'}>
@@ -115,7 +115,7 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Real-time Ticker Cards */}
+      {/* Real-time Ticker Cards - responsive grid */}
       <Card
         title={<span style={{ color: '#e0e0e0' }}>实时行情</span>}
         size="small"
@@ -148,7 +148,7 @@ export default function DashboardPage() {
           size="small"
           style={{ marginBottom: 16, background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.06)' }}
         >
-          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {Object.entries(health).map(([key, ok]) => (
               <Tag key={key} color={ok ? 'success' : 'error'} style={{ margin: 0 }}>
                 {key === 'api' ? 'API' : key === 'database' ? '数据库' : key === 'redis' ? 'Redis' : key}: {ok ? '正常' : '异常'}
@@ -159,8 +159,8 @@ export default function DashboardPage() {
       )}
 
       <Spin spinning={loading}>
-        <Row gutter={[16, 16]}>
-          <Col xs={24} sm={12} lg={8}>
+        <Row gutter={[12, 12]}>
+          <Col xs={12} sm={8} lg={8}>
             <Card style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.06)' }}>
               <Statistic
                 title={<span style={{ color: '#8c8c8c' }}>活跃策略</span>}
@@ -170,7 +170,7 @@ export default function DashboardPage() {
               />
             </Card>
           </Col>
-          <Col xs={24} sm={12} lg={8}>
+          <Col xs={12} sm={8} lg={8}>
             <Card style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.06)' }}>
               <Statistic
                 title={<span style={{ color: '#8c8c8c' }}>持仓数</span>}
@@ -180,7 +180,7 @@ export default function DashboardPage() {
               />
             </Card>
           </Col>
-          <Col xs={24} sm={12} lg={8}>
+          <Col xs={12} sm={8} lg={8}>
             <Card style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.06)' }}>
               <Statistic
                 title={<span style={{ color: '#8c8c8c' }}>总盈亏</span>}
@@ -191,7 +191,7 @@ export default function DashboardPage() {
               />
             </Card>
           </Col>
-          <Col xs={24} sm={12} lg={8}>
+          <Col xs={12} sm={8} lg={8}>
             <Card style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.06)' }}>
               <Statistic
                 title={<span style={{ color: '#8c8c8c' }}>今日订单</span>}
@@ -201,7 +201,7 @@ export default function DashboardPage() {
               />
             </Card>
           </Col>
-          <Col xs={24} sm={12} lg={8}>
+          <Col xs={12} sm={8} lg={8}>
             <Card style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.06)' }}>
               <Statistic
                 title={<span style={{ color: '#8c8c8c' }}>风控告警</span>}
@@ -211,7 +211,7 @@ export default function DashboardPage() {
               />
             </Card>
           </Col>
-          <Col xs={24} sm={12} lg={8}>
+          <Col xs={12} sm={8} lg={8}>
             <Card style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.06)' }}>
               <Statistic
                 title={<span style={{ color: '#8c8c8c' }}>模拟盘盈亏</span>}

@@ -26,8 +26,8 @@
 ```
 ├── backend/                     # Python FastAPI 后端
 │   ├── app/
-│   │   ├── api/                 # API 路由 (18个端点组)
-│   │   ├── core/                # 配置、安全、加密、中间件、限流
+│   │   ├── api/                 # API 路由 (20个端点组)
+│   │   ├── core/                # 配置、安全、加密、中间件、限流、缓存
 │   │   ├── db/                  # 数据库连接
 │   │   ├── models/              # SQLAlchemy ORM 模型 (14张表)
 │   │   ├── schemas/             # Pydantic v2 请求/响应模型
@@ -45,8 +45,9 @@
 │   │       ├── circuit_breaker.py # 熔断器(4级分级)
 │   │       ├── execution.py     # 执行引擎 (OrderIntent→风控→精度→下单)
 │   │       ├── live_guard.py    # 实盘防护(LiveGuard)
+│   │       ├── alerting.py      # 告警引擎(4级告警+10项默认规则+静默聚合)
 │   │       ├── market.py        # K线下载/行情采集
-│   │       ├── monitoring.py    # 健康检查
+│   │       ├── monitoring.py    # 健康检查+系统状态
 │   │       ├── position.py      # 持仓/余额同步
 │   │       ├── precision.py     # 精度校验与修正
 │   │       ├── sse_market.py    # SSE实时行情推送
@@ -60,8 +61,11 @@
 │   ├── components/             # 通用组件 (NotificationProvider/PageWrapper)
 │   ├── app/
 │   │   ├── (dashboard)/         # 带侧边栏布局页面
-│   │   │   └── dashboard/       # 11个子页面
+│   │   │   └── dashboard/       # 13个子页面
 │   │   │       ├── page.tsx     # 控制台
+│   │   │       ├── screen/      # 数据大屏(全屏模式+echarts图表)
+│   │   │       ├── monitoring/  # 系统监控(组件状态+告警+熔断器)
+│   │   │       ├── appearance/  # 主题与个性化(明暗/涨跌颜色/刷新频率)
 │   │   │       ├── market/      # 行情图表 (K线+实时行情)
 │   │   │       ├── orders/      # 订单管理 (下单/撤单/同步)
 │   │   │       ├── risk/        # 风控+熔断+实盘防护
@@ -108,6 +112,7 @@
 | 路径 | 方法 | 功能 |
 |------|------|------|
 | /api/dashboard | GET | 控制台统计 |
+| /api/dashboard/pro | GET | 大屏Pro数据(净值/持仓分布/盈亏/回撤/告警/策略表现) |
 | /api/exchanges | GET/POST | 交易所列表/创建 |
 | /api/accounts | GET/POST | 账户列表/创建(含API Key加密) |
 | /api/accounts/{id} | DELETE | 删除账户 |
@@ -151,6 +156,14 @@
 | /api/instruments/rules | GET/POST | 交易对规则 |
 | /api/instruments/rules/sync | POST | 同步交易对规则 |
 | /api/monitoring/health | GET | 健康检查 |
+| /api/monitoring/system | GET | 系统详细状态(DB/Redis/WS/熔断器/连接池/告警统计) |
+| /api/monitoring/alerts | GET | 告警列表(分页+级别过滤) |
+| /api/monitoring/circuit-breakers | GET | 熔断器状态列表 |
+| /api/monitoring/circuit-breakers/{name}/reset | POST | 重置指定熔断器 |
+| /api/alerting/alerts | GET | 告警服务告警列表 |
+| /api/alerting/stats | GET | 告警统计(各级别计数+活跃规则数) |
+| /api/alerting/test | POST | 发送测试告警 |
+| /api/alerting/clear | DELETE | 清空告警 |
 
 ## 订单执行流程
 
@@ -258,8 +271,9 @@
 - async/await 异步数据库操作
 - API 路由必须返回 ApiResponse(data=..., error=...)
 - 交易所适配器通过 `@register_adapter("slug")` 装饰器注册
-- 中间件: ErrorHandlerMiddleware(统一错误响应) + RequestLoggingMiddleware(请求日志)
+- 中间件: ErrorHandlerMiddleware(统一错误响应) + RequestLoggingMiddleware(请求日志) + GzipMiddleware(响应压缩)
 - 限流: RateLimiter (内存滑动窗口，默认60次/分钟)
+- 缓存: cache_response/store_response (内存TTL缓存，Dashboard/Pro 10-15秒)
 - CORS: 允许配置的前端域名
 
 ### 前端 (TypeScript)
@@ -271,6 +285,8 @@
 - API 调用统一通过 `/api/*` 前缀（服务器代理到 FastAPI:8000）
 - 通知系统: NotificationProvider + useNotifications() 全局弹窗
 - 页面加载: PageWrapper 组件统一 loading/error 状态
+- 主题系统: ThemeProvider 支持明暗主题切换 + 涨跌颜色配置(红涨绿跌/绿涨红跌)
+- 移动端适配: 底部Tab导航(768px以下) + 响应式栅格
 - 使用 `src/lib/api-client.ts` 统一 API 客户端
 
 ## API 代理
@@ -290,3 +306,25 @@ Next.js rewrites 作为备用代理方案
 - AuditService.log_order_event() 便捷方法
 - 审计日志查询支持按 resource_type/action_prefix/actor 过滤
 - 熔断事件也记录审计日志 (circuit_breaker.triggered/circuit_breaker.resolved)
+
+## 告警系统 (AlertingEngine)
+
+4级告警：INFO → WARNING → ERROR → CRITICAL
+
+默认规则（10项）：
+| 规则类型 | 级别 | 默认阈值 |
+|----------|------|----------|
+| 连续亏损 | WARNING | 3次 |
+| 策略异常 | ERROR | 5分钟3次 |
+| 风控触发 | WARNING | 1次 |
+| 熔断触发 | CRITICAL | 1次 |
+| 权益波动 | WARNING | 5% |
+| API失败 | ERROR | 5分钟5次 |
+| WS断开 | WARNING | 30秒 |
+| 日亏损 | WARNING | 2% |
+| 订单超时 | WARNING | 60秒 |
+| 系统错误 | CRITICAL | 1次 |
+
+- 告警静默：同规则同目标默认5分钟内不重复告警
+- 告警渠道：前端通知（邮件接口预留）
+- AlertService 单例管理告警生命周期
