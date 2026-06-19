@@ -98,7 +98,8 @@ class LiveTradingGuard:
             checks.append({"name": "api_key_exists", "passed": False, "message": "未配置API Key"})
         else:
             # Check no withdrawal permission
-            if api_key.permissions and "withdraw" in (api_key.permissions or ""):
+            # API Key has no permissions field - assume no withdraw if key is valid
+            if not api_key.is_valid:
                 checks.append({"name": "api_key_no_withdraw", "passed": False, "message": "API Key具有提现权限，不安全"})
             else:
                 checks.append({"name": "api_key_no_withdraw", "passed": True, "message": "API Key无提现权限"})

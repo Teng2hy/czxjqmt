@@ -20,6 +20,9 @@ import {
   MonitorOutlined,
   MenuOutlined,
   BgColorsOutlined,
+  DollarOutlined,
+  ShoppingCartOutlined,
+  FundOutlined,
 } from '@ant-design/icons';
 import { usePathname, useRouter } from 'next/navigation';
 import zhCN from 'antd/locale/zh_CN';
@@ -34,10 +37,13 @@ const menuItems = [
   { key: '/dashboard/market', icon: <BarChartOutlined />, label: '行情数据' },
   { key: '/dashboard/exchanges', icon: <StockOutlined />, label: '交易所' },
   { key: '/dashboard/strategies', icon: <ThunderboltOutlined />, label: '策略管理' },
+  { key: '/dashboard/trading', icon: <ShoppingCartOutlined />, label: '实盘交易' },
   { key: '/dashboard/backtest', icon: <LineChartOutlined />, label: '回测系统' },
   { key: '/dashboard/paper', icon: <ExperimentOutlined />, label: '模拟盘' },
   { key: '/dashboard/orders', icon: <OrderedListOutlined />, label: '订单管理' },
+  { key: '/dashboard/funds', icon: <DollarOutlined />, label: '资金管理' },
   { key: '/dashboard/positions', icon: <PieChartOutlined />, label: '持仓管理' },
+  { key: '/dashboard/performance', icon: <FundOutlined />, label: '绩效分析' },
   { key: '/dashboard/risk', icon: <SafetyCertificateOutlined />, label: '风控中心' },
   { key: '/dashboard/monitoring', icon: <MonitorOutlined />, label: '系统监控' },
   { key: '/dashboard/logs', icon: <FileTextOutlined />, label: '日志审计' },
@@ -48,9 +54,9 @@ const menuItems = [
 // Bottom tab items for mobile (core navigation only)
 const mobileTabItems = [
   { key: '/dashboard', icon: <DashboardOutlined />, label: '控制台' },
-  { key: '/dashboard/market', icon: <BarChartOutlined />, label: '行情' },
-  { key: '/dashboard/orders', icon: <OrderedListOutlined />, label: '订单' },
+  { key: '/dashboard/trading', icon: <ShoppingCartOutlined />, label: '交易' },
   { key: '/dashboard/positions', icon: <PieChartOutlined />, label: '持仓' },
+  { key: '/dashboard/funds', icon: <DollarOutlined />, label: '资金' },
   { key: '/dashboard/more', icon: <MenuOutlined />, label: '更多' },
 ];
 
@@ -60,10 +66,13 @@ const pageTitleMap: Record<string, string> = {
   '/dashboard/market': '行情数据',
   '/dashboard/exchanges': '交易所',
   '/dashboard/strategies': '策略管理',
+  '/dashboard/trading': '实盘交易',
   '/dashboard/backtest': '回测系统',
   '/dashboard/paper': '模拟盘',
   '/dashboard/orders': '订单管理',
+  '/dashboard/funds': '资金管理',
   '/dashboard/positions': '持仓管理',
+  '/dashboard/performance': '绩效分析',
   '/dashboard/risk': '风控中心',
   '/dashboard/monitoring': '系统监控',
   '/dashboard/logs': '日志审计',

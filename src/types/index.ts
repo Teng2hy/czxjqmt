@@ -608,3 +608,118 @@ export interface DashboardProData {
   recent_alerts: { id: string; level: string; severity: string; message: Record<string, unknown>; created_at: string }[];
   strategy_performance: { name: string; type: string; pnl: number; win_rate: number; trades: number }[];
 }
+
+// --- 绩效归因 ---
+export interface PerformanceMetrics {
+  return_metrics: {
+    cumulative_return: number;
+    annualized_return: number;
+    monthly_avg_return: number;
+    max_monthly_gain: number;
+    max_monthly_loss: number;
+    daily_returns: { date: string; return_pct: number }[];
+  };
+  risk_metrics: {
+    max_drawdown: number;
+    max_drawdown_duration_days: number;
+    daily_volatility: number;
+    weekly_volatility: number;
+    monthly_volatility: number;
+    sharpe_ratio: number;
+    sortino_ratio: number;
+    calmar_ratio: number;
+    var_95: number;
+  };
+  trade_stats: {
+    total_trades: number;
+    win_rate: number;
+    profit_loss_ratio: number;
+    avg_holding_time_hours: number;
+    avg_win_pct: number;
+    avg_loss_pct: number;
+    by_symbol: { symbol: string; trades: number; pnl: number; win_rate: number }[];
+    by_strategy: { strategy: string; trades: number; pnl: number; win_rate: number }[];
+    by_direction: { long_trades: number; short_trades: number; long_pnl: number; short_pnl: number };
+  };
+  chart_data: {
+    equity_curve: { date: string; equity: number; benchmark?: number }[];
+    drawdown_curve: { date: string; drawdown: number }[];
+    daily_pnl: { date: string; pnl: number }[];
+    monthly_heatmap: { month: string; return_pct: number }[];
+    pnl_distribution: { range: string; count: number }[];
+  };
+}
+
+// --- 资金管理 ---
+export interface FundsOverview {
+  total_assets: number;
+  available: number;
+  frozen: number;
+  position_value: number;
+  cumulative_pnl: number;
+  today_pnl: number;
+  return_pct: number;
+  accounts: {
+    exchange: string;
+    account_id: string;
+    total: number;
+    available: number;
+    frozen: number;
+    position_value: number;
+    pnl: number;
+  }[];
+}
+
+export interface FundsDetail {
+  id: string;
+  type: 'deposit' | 'withdrawal' | 'fee' | 'trade' | 'funding' | 'transfer';
+  amount: number;
+  currency: string;
+  description: string;
+  exchange: string;
+  created_at: string;
+}
+
+export interface PositionDetail {
+  id: string;
+  symbol: string;
+  side: 'long' | 'short';
+  size: number;
+  entry_price: number;
+  current_price: number;
+  unrealized_pnl: number;
+  pnl_pct: number;
+  leverage: number;
+  stop_loss: number | null;
+  take_profit: number | null;
+  exchange: string;
+  account_id: string;
+  created_at: string;
+}
+
+// --- 实盘交易 ---
+export interface TradingOrderRequest {
+  account_id: string;
+  symbol: string;
+  side: 'buy' | 'sell';
+  type: 'market' | 'limit';
+  amount: number;
+  price?: number;
+  stop_loss?: number;
+  take_profit?: number;
+  leverage?: number;
+}
+
+export interface LiveTradingStatus {
+  enabled: boolean;
+  mode: 'testnet' | 'live';
+  checklist: { item: string; passed: boolean; description: string }[];
+  safeguards: {
+    max_single_amount: number;
+    max_daily_loss_pct: number;
+    max_consecutive_losses: number;
+    max_positions: number;
+    max_position_pct: number;
+    max_drawdown_auto_pause: number;
+  };
+}

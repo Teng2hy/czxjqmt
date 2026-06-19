@@ -20,6 +20,7 @@ from .monitoring import router as monitoring_router
 from .guard import router as guard_router
 from .ws_market import router as ws_market_router
 from .alerting import router as alerting_router
+from .performance import router as performance_router
 
 api_router = APIRouter(prefix="/api")
 
@@ -40,3 +41,4 @@ api_router.include_router(monitoring_router, tags=["monitoring"])
 api_router.include_router(guard_router, tags=["guard"])
 api_router.include_router(ws_market_router, tags=["market-websocket"])
 api_router.include_router(alerting_router, tags=["alerting"])
+api_router.include_router(performance_router, tags=["performance"])

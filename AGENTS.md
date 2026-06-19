@@ -46,6 +46,7 @@
 │   │       ├── execution.py     # 执行引擎 (OrderIntent→风控→精度→下单)
 │   │       ├── live_guard.py    # 实盘防护(LiveGuard)
 │   │       ├── alerting.py      # 告警引擎(4级告警+10项默认规则+静默聚合)
+│   │       ├── performance.py   # 绩效归因(收益/风险/交易统计/策略贡献度)
 │   │       ├── market.py        # K线下载/行情采集
 │   │       ├── monitoring.py    # 健康检查+系统状态
 │   │       ├── position.py      # 持仓/余额同步
@@ -66,6 +67,9 @@
 │   │   │       ├── screen/      # 数据大屏(全屏模式+echarts图表)
 │   │   │       ├── monitoring/  # 系统监控(组件状态+告警+熔断器)
 │   │   │       ├── appearance/  # 主题与个性化(明暗/涨跌颜色/刷新频率)
+│   │   │       ├── trading/    # 实盘交易(快速下单/持仓/委托/资产)
+│   │   │       ├── funds/      # 资金管理(账户总览/资金明细/仓位管理)
+│   │   │       └── performance/ # 绩效分析(收益/风险/交易统计/图表)
 │   │   │       ├── market/      # 行情图表 (K线+实时行情)
 │   │   │       ├── orders/      # 订单管理 (下单/撤单/同步)
 │   │   │       ├── risk/        # 风控+熔断+实盘防护
@@ -164,6 +168,20 @@
 | /api/alerting/stats | GET | 告警统计(各级别计数+活跃规则数) |
 | /api/alerting/test | POST | 发送测试告警 |
 | /api/alerting/clear | DELETE | 清空告警 |
+| /api/performance/portfolio | GET | 绩效归因(收益/风险/交易统计/图表数据) |
+| /api/performance/strategy-contribution | GET | 策略贡献度分析 |
+| /api/fund/overview/{account_id} | GET | 账户资金总览(资产/可用/冻结/持仓市值) |
+| /api/fund/flow | GET | 资金流水(分页+类型/时间筛选) |
+| /api/fund/positions/{account_id} | GET | 持仓明细(含未实现盈亏/止损止盈) |
+| /api/live/enable | POST | 开启实盘(含二次确认密码) |
+| /api/live/disable | POST | 关闭实盘 |
+| /api/live/checklist/{account_id} | GET | 实盘启动条件检查清单 |
+| /api/live/emergency-stop | POST | 一键紧急停止(平仓+暂停) |
+| /api/strategy-instances | POST | 创建策略实例(绑定模板+参数+交易所) |
+| /api/strategy-instances/{id}/start | POST | 启动策略实例 |
+| /api/strategy-instances/{id}/pause | POST | 暂停策略实例 |
+| /api/strategy-instances/{id}/stop | POST | 停止策略实例 |
+| /api/strategy-instances/{id}/params | PATCH | 更新策略参数(版本管理) |
 
 ## 订单执行流程
 
