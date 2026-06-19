@@ -229,13 +229,13 @@ export default function MonitoringPage() {
             >
               <Row gutter={8}>
                 <Col span={8}>
-                  <Statistic title={<span style={{ color: '#8c8c8c', fontSize: 11 }}>严重</span>} value={alertStats.counts?.critical || 0} valueStyle={{ color: '#ff4d4f', fontSize: 20 }} />
+                  <Statistic title={<span style={{ color: '#8c8c8c', fontSize: 11 }}>严重</span>} value={alertStats.counts?.critical || 0} styles={{ content: { color: '#ff4d4f', fontSize: 20 } }} />
                 </Col>
                 <Col span={8}>
-                  <Statistic title={<span style={{ color: '#8c8c8c', fontSize: 11 }}>错误</span>} value={alertStats.counts?.error || 0} valueStyle={{ color: '#ff7a45', fontSize: 20 }} />
+                  <Statistic title={<span style={{ color: '#8c8c8c', fontSize: 11 }}>错误</span>} value={alertStats.counts?.error || 0} styles={{ content: { color: '#ff7a45', fontSize: 20 } }} />
                 </Col>
                 <Col span={8}>
-                  <Statistic title={<span style={{ color: '#8c8c8c', fontSize: 11 }}>警告</span>} value={alertStats.counts?.warning || 0} valueStyle={{ color: '#faad14', fontSize: 20 }} />
+                  <Statistic title={<span style={{ color: '#8c8c8c', fontSize: 11 }}>警告</span>} value={alertStats.counts?.warning || 0} styles={{ content: { color: '#faad14', fontSize: 20 } }} />
                 </Col>
               </Row>
               <div style={{ marginTop: 8, color: '#8c8c8c', fontSize: 11 }}>

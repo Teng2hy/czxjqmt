@@ -16,6 +16,11 @@ from app.core.middleware import (
     RequestLoggingMiddleware,
     SlowRequestMiddleware,
 )
+from app.core.security_middleware import (
+    SecurityHeadersMiddleware,
+    RequestSizeLimitMiddleware,
+    SensitiveDataMiddleware,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -64,6 +69,9 @@ app.add_middleware(
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Request logging and error handling
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestSizeLimitMiddleware)
+app.add_middleware(SensitiveDataMiddleware)
 app.add_middleware(SlowRequestMiddleware)
 app.add_middleware(CacheControlMiddleware)
 app.add_middleware(RequestLoggingMiddleware)

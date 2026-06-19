@@ -230,19 +230,19 @@ export default function CopyTradePage() {
       <div style={{ padding: 24 }}>
         <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
           <Col span={6}>
-            <Card size="small"><Statistic title="信号源" value={mySources.length} suffix="/ 公开" valueStyle={{ fontSize: 20 }} /></Card>
+            <Card size="small"><Statistic title="信号源" value={mySources.length} suffix="/ 公开" styles={{ content: { fontSize: 20 } }} /></Card>
           </Col>
           <Col span={6}>
-            <Card size="small"><Statistic title="跟随中" value={followers.filter(f => f.status === 'active').length} valueStyle={{ fontSize: 20 }} /></Card>
+            <Card size="small"><Statistic title="跟随中" value={followers.filter(f => f.status === 'active').length} styles={{ content: { fontSize: 20 } }} /></Card>
           </Col>
           <Col span={6}>
-            <Card size="small"><Statistic title="总信号数" value={logs.length} valueStyle={{ fontSize: 20 }} /></Card>
+            <Card size="small"><Statistic title="总信号数" value={logs.length} styles={{ content: { fontSize: 20 } }} /></Card>
           </Col>
           <Col span={6}>
             <Card size="small">
               <Statistic title="跟随盈亏" value={followers.reduce((s, f) => s + (f.pnl || 0), 0)}
                 precision={2} prefix="$"
-                valueStyle={{ fontSize: 20, color: followers.reduce((s, f) => s + (f.pnl || 0), 0) >= 0 ? upColor : downColor }} />
+                styles={{ content: { fontSize: 20, color: followers.reduce((s, f) => s + (f.pnl || 0), 0) >= 0 ? upColor : downColor } }} />
             </Card>
           </Col>
         </Row>

@@ -39,6 +39,25 @@ class ErrorHandlerMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
             return response
         except Exception as exc:
+            # Support BusinessException from app.core.errors
+            try:
+                from app.core.errors import BusinessException
+                if isinstance(exc, BusinessException):
+                    logger.warning(
+                        "BusinessException on %s %s: [%s] %s",
+                        request.method,
+                        request.url.path,
+                        exc.code.value,
+                        exc.message,
+                    )
+                    from fastapi.responses import JSONResponse
+                    return JSONResponse(
+                        status_code=exc.http_status,
+                        content=exc.to_dict(),
+                    )
+            except ImportError:
+                pass
+
             logger.error(
                 "Unhandled exception on %s %s: %s\n%s",
                 request.method,

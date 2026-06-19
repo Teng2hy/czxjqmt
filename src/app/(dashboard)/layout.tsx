@@ -35,6 +35,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import zhCN from 'antd/locale/zh_CN';
 import { NotificationProvider, useNotifications } from '@/components/NotificationProvider';
 import { ThemeProvider, useTheme } from '@/components/ThemeProvider';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 const { Sider, Content, Header } = Layout;
 
@@ -369,7 +370,9 @@ export default function DashboardLayout({
     <ThemeProvider>
       <ThemedConfigProvider>
         <NotificationProvider>
-          <DashboardLayoutInner>{children}</DashboardLayoutInner>
+          <ErrorBoundary>
+            <DashboardLayoutInner>{children}</DashboardLayoutInner>
+          </ErrorBoundary>
         </NotificationProvider>
       </ThemedConfigProvider>
     </ThemeProvider>

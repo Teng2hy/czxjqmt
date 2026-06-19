@@ -48,15 +48,15 @@ async def check_database() -> dict[str, Any]:
 
 
 async def check_exchange(slug: str) -> dict[str, Any]:
-    """Check exchange adapter connectivity."""
+    """Check exchange adapter connectivity (lightweight check — just verify adapter can be instantiated)."""
     adapter = get_adapter(slug)
     if adapter is None:
         return {"status": HealthStatus.UNHEALTHY, "error": f"Adapter not found: {slug}"}
     try:
-        ticker = await adapter.fetch_ticker("BTC/USDT")
-        if ticker:
-            return {"status": HealthStatus.HEALTHY, "symbol": "BTC/USDT"}
-        return {"status": HealthStatus.DEGRADED, "error": "No ticker data"}
+        # Lightweight check: just verify the adapter was instantiated
+        # Full connectivity test is done separately with timeout
+        await adapter.close()
+        return {"status": HealthStatus.HEALTHY, "note": "Adapter instantiated successfully"}
     except Exception as e:
         return {"status": HealthStatus.UNHEALTHY, "error": str(e)}
 

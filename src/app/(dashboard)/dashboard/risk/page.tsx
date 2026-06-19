@@ -289,16 +289,16 @@ export default function RiskPage() {
                       />
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 24 }}>
                         <Card size="small" style={{ background: '#112240', borderColor: 'rgba(255,255,255,0.08)' }}>
-                          <Statistic title="当前级别" value={breakerInfo.text} valueStyle={{ color: breakerInfo.color, fontSize: 16 }} />
+                          <Statistic title="当前级别" value={breakerInfo.text} styles={{ content: { color: breakerInfo.color, fontSize: 16 } }} />
                         </Card>
                         <Card size="small" style={{ background: '#112240', borderColor: 'rgba(255,255,255,0.08)' }}>
-                          <Statistic title="允许新开仓" value={breakerStatus.can_open_new_position ? '是' : '否'} valueStyle={{ color: breakerStatus.can_open_new_position ? '#52c41a' : '#ff4d4f', fontSize: 16 }} />
+                          <Statistic title="允许新开仓" value={breakerStatus.can_open_new_position ? '是' : '否'} styles={{ content: { color: breakerStatus.can_open_new_position ? '#52c41a' : '#ff4d4f', fontSize: 16 } }} />
                         </Card>
                         <Card size="small" style={{ background: '#112240', borderColor: 'rgba(255,255,255,0.08)' }}>
-                          <Statistic title="允许交易" value={breakerStatus.can_trade ? '是' : '否'} valueStyle={{ color: breakerStatus.can_trade ? '#52c41a' : '#ff4d4f', fontSize: 16 }} />
+                          <Statistic title="允许交易" value={breakerStatus.can_trade ? '是' : '否'} styles={{ content: { color: breakerStatus.can_trade ? '#52c41a' : '#ff4d4f', fontSize: 16 } }} />
                         </Card>
                         <Card size="small" style={{ background: '#112240', borderColor: 'rgba(255,255,255,0.08)' }}>
-                          <Statistic title="待恢复" value={breakerStatus.pending_recovery ? '是' : '否'} valueStyle={{ color: breakerStatus.pending_recovery ? '#faad14' : '#52c41a', fontSize: 16 }} />
+                          <Statistic title="待恢复" value={breakerStatus.pending_recovery ? '是' : '否'} styles={{ content: { color: breakerStatus.pending_recovery ? '#faad14' : '#52c41a', fontSize: 16 } }} />
                         </Card>
                       </div>
                       <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>

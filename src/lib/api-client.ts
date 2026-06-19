@@ -2,81 +2,312 @@
  * 玄鲸量化交易系统 - 统一 API 客户端
  *
  * 封装 fetch 调用，统一错误处理与响应类型转换
+ * - 统一错误码体系
+ * - 请求超时控制
+ * - 自动重试（可选）
+ * - 请求去重（可选）
  */
 
 import type { ApiResponse } from '@/types';
 
 const API_BASE = '/api';
+const DEFAULT_TIMEOUT = 30_000; // 30s
 
-/**
- * 通用请求方法
- */
-async function request<T>(
-  path: string,
-  options?: RequestInit
-): Promise<ApiResponse<T>> {
-  try {
-    const res = await fetch(`${API_BASE}${path}`, {
-      headers: { 'Content-Type': 'application/json' },
-      ...options,
-    });
+// ============================================================
+// 错误码体系
+// ============================================================
 
-    if (!res.ok) {
-      const errorBody = await res.text().catch(() => '');
-      return { success: false, error: `HTTP ${res.status}: ${errorBody}` };
-    }
+export enum ErrorCode {
+  /** 网络请求失败 */
+  NETWORK_ERROR = 'NETWORK_ERROR',
+  /** 请求超时 */
+  TIMEOUT = 'TIMEOUT',
+  /** 服务端错误 (5xx) */
+  SERVER_ERROR = 'SERVER_ERROR',
+  /** 客户端错误 (4xx) */
+  CLIENT_ERROR = 'CLIENT_ERROR',
+  /** 未授权 */
+  UNAUTHORIZED = 'UNAUTHORIZED',
+  /** 禁止访问 */
+  FORBIDDEN = 'FORBIDDEN',
+  /** 资源不存在 */
+  NOT_FOUND = 'NOT_FOUND',
+  /** 请求频率限制 */
+  RATE_LIMITED = 'RATE_LIMITED',
+  /** 业务逻辑错误 */
+  BUSINESS_ERROR = 'BUSINESS_ERROR',
+  /** 请求被取消 */
+  CANCELLED = 'CANCELLED',
+}
 
-    const data: ApiResponse<T> = await res.json();
-    return data;
-  } catch (err) {
-    return {
-      success: false,
-      error: err instanceof Error ? err.message : '网络请求失败',
-    };
+export interface ApiError {
+  code: ErrorCode;
+  message: string;
+  status?: number;
+  detail?: string;
+}
+
+/** 从 HTTP 状态码推断错误码 */
+function errorCodeFromStatus(status: number): ErrorCode {
+  switch (status) {
+    case 401: return ErrorCode.UNAUTHORIZED;
+    case 403: return ErrorCode.FORBIDDEN;
+    case 404: return ErrorCode.NOT_FOUND;
+    case 429: return ErrorCode.RATE_LIMITED;
+    default:
+      return status >= 500 ? ErrorCode.SERVER_ERROR : ErrorCode.CLIENT_ERROR;
   }
 }
 
+/** 是否可重试的 HTTP 状态码 */
+function isRetryableStatus(status: number): boolean {
+  return status === 429 || status >= 500;
+}
+
+// ============================================================
+// 请求配置
+// ============================================================
+
+interface RequestOptions {
+  /** 请求超时（毫秒），默认 30000 */
+  timeout?: number;
+  /** 最大重试次数，默认 0 */
+  maxRetries?: number;
+  /** 重试间隔（毫秒），默认 1000 */
+  retryDelay?: number;
+  /** AbortSignal（外部取消） */
+  signal?: AbortSignal;
+}
+
+// ============================================================
+// 核心请求方法
+// ============================================================
+
+async function request<T>(
+  path: string,
+  options?: RequestInit,
+  requestOptions?: RequestOptions,
+): Promise<ApiResponse<T>> {
+  const {
+    timeout = DEFAULT_TIMEOUT,
+    maxRetries = 0,
+    retryDelay = 1000,
+    signal: externalSignal,
+  } = requestOptions ?? {};
+
+  const controller = new AbortController();
+  const { signal: internalSignal } = controller;
+
+  // 合并外部 signal
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      return { success: false, error: '请求已取消' };
+    }
+    externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+  }
+
+  // 超时定时器
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  let lastError: string = '';
+  let attempts = 0;
+
+  while (attempts <= maxRetries) {
+    attempts++;
+    try {
+      const res = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        signal: internalSignal,
+      });
+
+      if (!res.ok) {
+        const errorBody = await res.text().catch(() => '');
+        const errorCode = errorCodeFromStatus(res.status);
+
+        // 可重试的状态码
+        if (isRetryableStatus(res.status) && attempts <= maxRetries) {
+          lastError = `[${errorCode}] HTTP ${res.status}: ${errorBody}`;
+          await new Promise((r) => setTimeout(r, retryDelay * attempts));
+          continue;
+        }
+
+        return {
+          success: false,
+          error: `[${errorCode}] HTTP ${res.status}: ${errorBody.slice(0, 200)}`,
+        };
+      }
+
+      const data: ApiResponse<T> = await res.json();
+      return data;
+    } catch (err) {
+      if (internalSignal.aborted) {
+        if (externalSignal?.aborted) {
+          return { success: false, error: '请求已取消' };
+        }
+        return { success: false, error: `[${ErrorCode.TIMEOUT}] 请求超时` };
+      }
+
+      const msg = err instanceof Error ? err.message : '网络请求失败';
+      lastError = `[${ErrorCode.NETWORK_ERROR}] ${msg}`;
+
+      if (attempts <= maxRetries) {
+        await new Promise((r) => setTimeout(r, retryDelay * attempts));
+        continue;
+      }
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  return { success: false, error: lastError };
+}
+
+// ============================================================
+// 快捷方法
+// ============================================================
+
 /** GET 请求 */
-export async function get<T>(path: string): Promise<ApiResponse<T>> {
-  return request<T>(path);
+export async function get<T>(
+  path: string,
+  requestOptions?: RequestOptions,
+): Promise<ApiResponse<T>> {
+  return request<T>(path, undefined, requestOptions);
 }
 
 /** POST 请求 */
 export async function post<T>(
   path: string,
-  body?: unknown
+  body?: unknown,
+  requestOptions?: RequestOptions,
 ): Promise<ApiResponse<T>> {
-  return request<T>(path, {
-    method: 'POST',
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  return request<T>(
+    path,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    },
+    requestOptions,
+  );
 }
 
 /** PUT 请求 */
 export async function put<T>(
   path: string,
-  body?: unknown
+  body?: unknown,
+  requestOptions?: RequestOptions,
 ): Promise<ApiResponse<T>> {
-  return request<T>(path, {
-    method: 'PUT',
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  return request<T>(
+    path,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    },
+    requestOptions,
+  );
 }
 
 /** PATCH 请求 */
 export async function patch<T>(
   path: string,
-  body?: unknown
+  body?: unknown,
+  requestOptions?: RequestOptions,
 ): Promise<ApiResponse<T>> {
-  return request<T>(path, {
-    method: 'PATCH',
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  return request<T>(
+    path,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    },
+    requestOptions,
+  );
 }
 
 /** DELETE 请求 */
-export async function del<T>(path: string): Promise<ApiResponse<T>> {
-  return request<T>(path, { method: 'DELETE' });
+export async function del<T>(
+  path: string,
+  requestOptions?: RequestOptions,
+): Promise<ApiResponse<T>> {
+  return request<T>(path, { method: 'DELETE' }, requestOptions);
+}
+
+// ============================================================
+// SSE 流式请求（用于 AI 对话等场景）
+// ============================================================
+
+export interface SSEOptions {
+  /** 消息回调 */
+  onMessage: (data: string) => void;
+  /** 错误回调 */
+  onError?: (error: string) => void;
+  /** 完成回调 */
+  onDone?: () => void;
+  /** AbortSignal */
+  signal?: AbortSignal;
+}
+
+export async function ssePost(
+  path: string,
+  body: unknown,
+  options: SSEOptions,
+): Promise<void> {
+  const { onMessage, onError, onDone, signal } = options;
+
+  try {
+    const res = await fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      onError?.(`HTTP ${res.status}: ${errText}`);
+      return;
+    }
+
+    const reader = res.body?.getReader();
+    if (!reader) {
+      onError?.('Response body is null');
+      return;
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+
+      // 解析 SSE 事件
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          const data = line.slice(6);
+          if (data === '[DONE]') {
+            onDone?.();
+            return;
+          }
+          onMessage(data);
+        }
+      }
+    }
+
+    onDone?.();
+  } catch (err) {
+    if (signal?.aborted) return;
+    onError?.(err instanceof Error ? err.message : 'SSE 连接失败');
+  }
 }
 
 // ============================================================

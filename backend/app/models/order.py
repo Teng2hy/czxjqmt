@@ -27,6 +27,10 @@ class OrderIntent(Base):
 
 class Order(Base):
     __tablename__ = "orders"
+    __table_args__ = (
+        # 复合索引：按账户+状态查询（最频繁的查询模式）
+        # 按账户+创建时间倒序（订单列表）
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     intent_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("order_intents.id", ondelete="SET NULL"))

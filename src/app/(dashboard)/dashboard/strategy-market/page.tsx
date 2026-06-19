@@ -92,13 +92,13 @@ export default function StrategyMarketPage() {
                   </Paragraph>
                   <Row gutter={8}>
                     <Col span={8}>
-                      <Statistic title={<span style={{ fontSize: 11, color: '#8c8c8c' }}>收益率</span>} value={s.return_pct ?? 0} precision={1} suffix="%" valueStyle={{ color: (s.return_pct ?? 0) >= 0 ? upColor : downColor, fontSize: 14 }} />
+                      <Statistic title={<span style={{ fontSize: 11, color: '#8c8c8c' }}>收益率</span>} value={s.return_pct ?? 0} precision={1} suffix="%" styles={{ content: { color: (s.return_pct ?? 0) >= 0 ? upColor : downColor, fontSize: 14 } }} />
                     </Col>
                     <Col span={8}>
-                      <Statistic title={<span style={{ fontSize: 11, color: '#8c8c8c' }}>胜率</span>} value={s.win_rate ?? 0} precision={1} suffix="%" valueStyle={{ color: '#e0e0e0', fontSize: 14 }} />
+                      <Statistic title={<span style={{ fontSize: 11, color: '#8c8c8c' }}>胜率</span>} value={s.win_rate ?? 0} precision={1} suffix="%" styles={{ content: { color: '#e0e0e0', fontSize: 14 } }} />
                     </Col>
                     <Col span={8}>
-                      <Statistic title={<span style={{ fontSize: 11, color: '#8c8c8c' }}>使用</span>} value={s.subscriber_count ?? 0} valueStyle={{ color: '#e0e0e0', fontSize: 14 }} />
+                      <Statistic title={<span style={{ fontSize: 11, color: '#8c8c8c' }}>使用</span>} value={s.subscriber_count ?? 0} styles={{ content: { color: '#e0e0e0', fontSize: 14 } }} />
                     </Col>
                   </Row>
                 </Card>
@@ -124,10 +124,10 @@ export default function StrategyMarketPage() {
             <Paragraph style={{ color: '#8c8c8c' }}>{detailModal.description || '暂无描述'}</Paragraph>
             <Divider style={{ borderColor: 'rgba(255,255,255,0.06)' }} />
             <Row gutter={16}>
-              <Col span={6}><Statistic title="收益率" value={detailModal.return_pct ?? 0} precision={2} suffix="%" valueStyle={{ color: (detailModal.return_pct ?? 0) >= 0 ? upColor : downColor, fontSize: 18 }} /></Col>
-              <Col span={6}><Statistic title="胜率" value={detailModal.win_rate ?? 0} precision={1} suffix="%" valueStyle={{ color: '#e0e0e0', fontSize: 18 }} /></Col>
-              <Col span={6}><Statistic title="最大回撤" value={detailModal.max_drawdown_pct ?? 0} precision={1} suffix="%" valueStyle={{ color: downColor, fontSize: 18 }} /></Col>
-              <Col span={6}><Statistic title="订阅人数" value={detailModal.subscriber_count ?? 0} valueStyle={{ color: '#e0e0e0', fontSize: 18 }} /></Col>
+              <Col span={6}><Statistic title="收益率" value={detailModal.return_pct ?? 0} precision={2} suffix="%" styles={{ content: { color: (detailModal.return_pct ?? 0) >= 0 ? upColor : downColor, fontSize: 18 } }} /></Col>
+              <Col span={6}><Statistic title="胜率" value={detailModal.win_rate ?? 0} precision={1} suffix="%" styles={{ content: { color: '#e0e0e0', fontSize: 18 } }} /></Col>
+              <Col span={6}><Statistic title="最大回撤" value={detailModal.max_drawdown_pct ?? 0} precision={1} suffix="%" styles={{ content: { color: downColor, fontSize: 18 } }} /></Col>
+              <Col span={6}><Statistic title="订阅人数" value={detailModal.subscriber_count ?? 0} styles={{ content: { color: '#e0e0e0', fontSize: 18 } }} /></Col>
             </Row>
           </div>
         )}

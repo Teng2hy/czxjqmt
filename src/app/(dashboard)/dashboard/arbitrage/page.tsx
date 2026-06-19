@@ -184,22 +184,22 @@ export default function ArbitragePage() {
 
         <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
           <Col span={6}>
-            <Card size="small"><Statistic title="活跃机会" value={activeOpps.length} valueStyle={{ fontSize: 20 }} /></Card>
+            <Card size="small"><Statistic title="活跃机会" value={activeOpps.length} styles={{ content: { fontSize: 20 } }} /></Card>
           </Col>
           <Col span={6}>
             <Card size="small">
-              <Statistic title="监控交易对" value={comparisons.length} valueStyle={{ fontSize: 20 }} />
+              <Statistic title="监控交易对" value={comparisons.length} styles={{ content: { fontSize: 20 } }} />
             </Card>
           </Col>
           <Col span={6}>
             <Card size="small">
-              <Statistic title="价差告警" value={alerts.filter(a => a.status === 'active').length} valueStyle={{ fontSize: 20 }} />
+              <Statistic title="价差告警" value={alerts.filter(a => a.status === 'active').length} styles={{ content: { fontSize: 20 } }} />
             </Card>
           </Col>
           <Col span={6}>
             <Card size="small">
               <Statistic title="最大价差" value={comparisons.length > 0 ? Math.max(...comparisons.map(c => c.max_spread_pct || 0)) : 0}
-                suffix="%" precision={3} valueStyle={{ fontSize: 20 }} />
+                suffix="%" precision={3} styles={{ content: { fontSize: 20 } }} />
             </Card>
           </Col>
         </Row>
