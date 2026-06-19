@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 from datetime import datetime
-from uuid import uuid4
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Numeric, String, func
+from sqlalchemy import BigInteger, DateTime, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base

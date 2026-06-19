@@ -15,6 +15,17 @@ export interface ExchangeConfig {
   rateLimit: number;
 }
 
+// --- 交易所 ---
+export interface Exchange {
+  id: string;
+  name: string;
+  slug: ExchangeSlug;
+  is_active: boolean;
+  config: Record<string, unknown>;
+  created_at: string;
+  updated_at: string | null;
+}
+
 // --- 账户与API Key ---
 export interface Account {
   id: string;
@@ -25,6 +36,8 @@ export interface Account {
   balance_json: Record<string, number> | null;
   created_at: string;
   updated_at: string | null;
+  exchange_name?: string;
+  exchange_slug?: ExchangeSlug;
 }
 
 export interface ApiKeyCreateInput {
@@ -72,7 +85,7 @@ export interface Ticker {
 }
 
 // --- 策略管理 ---
-export type StrategyType = 'grid' | 'macd' | 'rsi' | 'bollinger' | 'custom';
+export type StrategyType = 'grid' | 'macd' | 'rsi' | 'bollinger' | 'ma_cross' | 'custom';
 export type StrategyStatus = 'draft' | 'running' | 'paused' | 'stopped' | 'error';
 
 export interface Strategy {
@@ -94,9 +107,11 @@ export interface StrategyVersion {
   id: string;
   strategy_id: string;
   version: number;
+  version_tag: string | null;
   params_json: Record<string, unknown> | null;
   code: string | null;
   change_note: string | null;
+  status: VersionStatus;
   created_at: string;
 }
 
@@ -104,8 +119,8 @@ export interface StrategyTemplate {
   type: StrategyType;
   name: string;
   description: string;
-  defaultParams: Record<string, unknown>;
-  paramSchema: ParamField[];
+  default_params: Record<string, unknown>;
+  param_schema: ParamField[];
 }
 
 export interface ParamField {
@@ -190,7 +205,7 @@ export interface RiskRule {
   level: RiskLevel;
   target_id: string | null;
   rule_type: RiskRuleType;
-  threshold: string;
+  threshold: number;
   action: RiskAction;
   is_active: boolean;
   created_at: string;
@@ -218,13 +233,13 @@ export interface BacktestResult {
   timeframe: Timeframe;
   start_date: string;
   end_date: string;
-  initial_capital: string;
-  final_capital: string;
-  total_return: string | null;
-  max_drawdown: string | null;
-  win_rate: string | null;
-  profit_factor: string | null;
-  sharpe_ratio: string | null;
+  initial_capital: number;
+  final_capital: number;
+  total_return: number | null;
+  max_drawdown: number | null;
+  win_rate: number | null;
+  profit_factor: number | null;
+  sharpe_ratio: number | null;
   total_trades: number | null;
   params_json: Record<string, unknown> | null;
   status: BacktestStatus;
@@ -251,6 +266,12 @@ export interface PaperOrderRequest {
   price?: number;
 }
 
+export interface PaperState {
+  positions: Position[];
+  orders: Order[];
+  balance: number;
+}
+
 // --- 审计日志 ---
 export interface AuditLog {
   id: number;
@@ -265,12 +286,12 @@ export interface AuditLog {
 
 // --- Dashboard ---
 export interface DashboardStats {
-  activeStrategies: number;
-  openPositions: number;
-  totalPnl: number;
-  todayOrders: number;
-  riskAlerts: number;
-  paperPnl: number;
+  active_strategies: number;
+  open_positions: number;
+  total_pnl: number;
+  today_orders: number;
+  risk_alerts: number;
+  paper_pnl: number;
 }
 
 // --- 通用 ---
@@ -278,11 +299,86 @@ export interface PaginatedResponse<T> {
   data: T[];
   total: number;
   page: number;
-  pageSize: number;
+  page_size: number;
 }
 
 export interface ApiResponse<T> {
   success: boolean;
   data?: T;
   error?: string;
+}
+
+// --- 交易对规则 (Instrument Rules) ---
+export interface InstrumentRule {
+  id: string;
+  exchange_slug: string;
+  symbol: string;
+  market_type: 'spot' | 'swap';
+  price_precision: number;
+  quantity_precision: number;
+  price_tick: number;
+  quantity_step: number;
+  min_quantity: number;
+  min_notional: number;
+  max_quantity: number;
+  max_leverage: number;
+  contract_size: number;
+  raw_info: Record<string, unknown>;
+  is_active: boolean;
+  synced_at: string | null;
+  created_at: string;
+  updated_at: string | null;
+}
+
+// --- 策略版本 (扩展) ---
+export type VersionStatus = 'draft' | 'published' | 'archived';
+
+export interface StrategyVersionDetail {
+  id: string;
+  strategy_id: string;
+  version: number;
+  version_tag: string | null;
+  params_json: Record<string, unknown> | null;
+  code: string | null;
+  change_note: string | null;
+  status: VersionStatus;
+  created_at: string;
+}
+
+// --- 监控与健康检查 ---
+export interface ComponentHealth {
+  status: 'healthy' | 'degraded' | 'unhealthy';
+  message?: string;
+  latency_ms?: number;
+}
+
+export interface SystemHealth {
+  status: 'healthy' | 'degraded' | 'unhealthy';
+  database: ComponentHealth;
+  redis: ComponentHealth;
+  exchanges: Record<string, ComponentHealth>;
+  workers: ComponentHealth;
+  timestamp: string;
+}
+
+// --- 行情下载任务 ---
+export interface KlineFetchRequest {
+  exchange_slug: string;
+  symbol: string;
+  timeframe: Timeframe;
+  start_date?: string;
+  end_date?: string;
+  limit?: number;
+}
+
+export interface MarketTicker {
+  symbol: string;
+  last: number;
+  bid: number;
+  ask: number;
+  high: number;
+  low: number;
+  volume: number;
+  change: number;
+  timestamp: number;
 }

@@ -1,45 +1,46 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, message, Row, Col, Statistic } from 'antd';
-import { PlusOutlined, ReloadOutlined, ExperimentOutlined } from '@ant-design/icons';
+import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import type { Order, Position } from '@/types';
+import { get, post } from '@/lib/api-client';
 
 const { Title } = Typography;
 
+interface PaperData {
+  positions: Position[];
+  orders: Order[];
+  balance: number;
+}
+
 export default function PaperPage() {
-  const [data, setData] = useState<{ positions: Record<string, unknown>[]; orders: Record<string, unknown>[]; balance: number } | null>(null);
+  const [data, setData] = useState<PaperData | null>(null);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
-    try {
-      const res = await fetch('/api/paper');
-      const json = await res.json();
-      if (json.success) setData(json.data);
-    } finally {
-      setLoading(false);
+    const res = await get<PaperData>('/paper');
+    if (res.success && res.data) {
+      setData(res.data);
     }
-  };
+    setLoading(false);
+  }, []);
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   const handleSubmitOrder = async () => {
     const values = await form.validateFields();
-    const res = await fetch('/api/paper', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...values, quantity: Number(values.quantity) }),
-    });
-    const json = await res.json();
-    if (json.success) {
+    const res = await post<Order>('/paper', { ...values, quantity: Number(values.quantity) });
+    if (res.success) {
       message.success('模拟订单提交成功');
       setModalOpen(false);
       form.resetFields();
       fetchData();
     } else {
-      message.error(json.error || '提交失败');
+      message.error(res.error || '提交失败');
     }
   };
 
@@ -54,7 +55,7 @@ export default function PaperPage() {
     { title: '标记价', dataIndex: 'mark_price', key: 'mark_price' },
     {
       title: '未实现盈亏', dataIndex: 'unrealized_pnl', key: 'unrealized_pnl',
-      render: (v: string) => {
+      render: (v: string | number) => {
         const val = Number(v || 0);
         return <span style={{ color: val >= 0 ? '#52c41a' : '#ff4d4f' }}>{val.toFixed(2)}</span>;
       },
@@ -101,7 +102,7 @@ export default function PaperPage() {
               value={data?.balance || 0}
               precision={2}
               suffix="USDT"
-              valueStyle={{ color: '#e0e0e0' }}
+              styles={{ content: { color: '#e0e0e0' } }}
             />
           </Card>
         </Col>
@@ -110,7 +111,7 @@ export default function PaperPage() {
             <Statistic
               title={<span style={{ color: '#8c8c8c' }}>当前持仓</span>}
               value={data?.positions?.length || 0}
-              valueStyle={{ color: '#e0e0e0' }}
+              styles={{ content: { color: '#e0e0e0' } }}
             />
           </Card>
         </Col>
@@ -119,7 +120,7 @@ export default function PaperPage() {
             <Statistic
               title={<span style={{ color: '#8c8c8c' }}>累计订单</span>}
               value={data?.orders?.length || 0}
-              valueStyle={{ color: '#e0e0e0' }}
+              styles={{ content: { color: '#e0e0e0' } }}
             />
           </Card>
         </Col>

@@ -1,164 +1,186 @@
 """5-layer risk evaluation engine.
 
-Layers: Account → Exchange → Strategy → Symbol → Order
-Every order MUST pass all layers before execution.
+Layers (evaluated in order):
+  1. Account-level   — max loss, max daily trades
+  2. Exchange-level  — exchange-specific limits
+  3. Strategy-level  — max open positions per strategy
+  4. Symbol-level    — position limits per trading pair
+  5. Order-level     — single order size, price sanity
+
+Each rule can produce: approve / warn / reject.
 """
 from __future__ import annotations
 
-import logging
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
 
-logger = logging.getLogger(__name__)
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..models.risk import RiskRule, RiskEvent
+from ..models.order import OrderIntent
 
 
 class RiskAction(str, Enum):
-    PASS = "pass"
+    APPROVE = "approve"
     WARN = "warn"
     REJECT = "reject"
-    THROTTLE = "throttle"
 
 
-@dataclass
-class RiskRule:
-    level: str
-    rule_type: str
-    threshold: float
-    action: str  # reject / warn / throttle
-    target_id: str | None = None
-
-
-@dataclass
 class RiskResult:
-    passed: bool
-    action: RiskAction = RiskAction.PASS
-    messages: list[str] = field(default_factory=list)
-    layer: str = ""
+    """Outcome of evaluating an order intent through all risk layers."""
+
+    __slots__ = ("action", "reasons")
+
+    def __init__(self, action: RiskAction = RiskAction.APPROVE, reasons: list[str] | None = None):
+        self.action = action
+        self.reasons: list[str] = reasons or []
+
+    @property
+    def approved(self) -> bool:
+        return self.action != RiskAction.REJECT
+
+    def add_reason(self, reason: str) -> None:
+        self.reasons.append(reason)
 
 
-class RiskEngine:
-    """5-layer risk evaluation engine.
+async def evaluate_risk(
+    db: AsyncSession,
+    intent: OrderIntent,
+    context: dict[str, Any] | None = None,
+) -> RiskResult:
+    """Evaluate an OrderIntent through all 5 risk layers.
 
-    Evaluation order:
-    1. Account level — max_loss, max_daily_trades, max_drawdown
-    2. Exchange level — exchange-specific limits
-    3. Strategy level — max_open_orders, max_position_size
-    4. Symbol level — min_order_size, max_order_size, price_deviation
-    5. Order level — duplicate_check, frequency_limit
+    Returns a RiskResult indicating whether the intent should proceed.
     """
+    result = RiskResult()
+    ctx = context or {}
 
-    def __init__(self) -> None:
-        self._rules: list[RiskRule] = []
-        self._order_timestamps: list[datetime] = []
+    # Fetch all active risk rules
+    stmt = select(RiskRule).where(RiskRule.is_active.is_(True))
+    rules = (await db.execute(stmt)).scalars().all()
 
-    def load_rules(self, rules: list[RiskRule]) -> None:
-        self._rules = rules
+    for rule in rules:
+        match rule.level:
+            case "account":
+                _check_account_layer(rule, intent, ctx, result)
+            case "exchange":
+                _check_exchange_layer(rule, intent, ctx, result)
+            case "strategy":
+                _check_strategy_layer(rule, intent, ctx, result)
+            case "symbol":
+                _check_symbol_layer(rule, intent, ctx, result)
+            case "order":
+                _check_order_layer(rule, intent, ctx, result)
 
-    def evaluate(
-        self,
-        order: dict[str, Any],
-        context: dict[str, Any] | None = None,
-    ) -> RiskResult:
-        """Evaluate an order against all 5 risk layers."""
-        ctx = context or {}
-        all_messages: list[str] = []
+    # If any rule rejected, mark the intent
+    if result.action == RiskAction.REJECT:
+        intent.risk_status = "rejected"
+        intent.risk_reason = "; ".join(result.reasons)
+    elif result.action == RiskAction.WARN:
+        intent.risk_status = "approved"
+        intent.risk_reason = "WARN: " + "; ".join(result.reasons)
+    else:
+        intent.risk_status = "approved"
 
-        layers = ["account", "exchange", "strategy", "symbol", "order"]
-        for layer in layers:
-            result = self._evaluate_layer(layer, order, ctx)
-            if result.action == RiskAction.REJECT:
-                logger.warning(f"Risk REJECT at {layer}: {result.messages}")
-                return result
-            if result.action == RiskAction.WARN:
-                all_messages.extend(result.messages)
-
-        if all_messages:
-            return RiskResult(passed=True, action=RiskAction.WARN, messages=all_messages, layer="all")
-
-        return RiskResult(passed=True, action=RiskAction.PASS, messages=[], layer="all")
-
-    def _evaluate_layer(self, layer: str, order: dict, ctx: dict) -> RiskResult:
-        layer_rules = [r for r in self._rules if r.level == layer]
-        messages: list[str] = []
-
-        for rule in layer_rules:
-            result = self._check_rule(rule, order, ctx)
-            if result.action == RiskAction.REJECT:
-                return result
-            if result.action == RiskAction.WARN:
-                messages.extend(result.messages)
-
-        # Default per-layer checks even without explicit rules
-        if layer == "order":
-            result = self._check_order_frequency(order)
-            if result.action == RiskAction.REJECT:
-                return result
-            if result.action == RiskAction.WARN:
-                messages.extend(result.messages)
-
-        return RiskResult(
-            passed=messages == [],
-            action=RiskAction.WARN if messages else RiskAction.PASS,
-            messages=messages,
-            layer=layer,
+    # Record risk events for warnings and rejections
+    if result.action in (RiskAction.WARN, RiskAction.REJECT):
+        event = RiskEvent(
+            rule_id=None,
+            intent_id=intent.id,
+            level="order",
+            severity="warning" if result.action == RiskAction.WARN else "critical",
+            message="; ".join(result.reasons),
         )
+        db.add(event)
 
-    def _check_rule(self, rule: RiskRule, order: dict, ctx: dict) -> RiskResult:
-        """Check a single rule against the order."""
-        value = None
+    return result
 
-        if rule.rule_type == "max_loss":
-            value = ctx.get("total_loss", 0)
-            if value > rule.threshold:
-                return RiskResult(False, RiskAction.REJECT,
-                                  [f"Total loss {value} exceeds max_loss {rule.threshold}"], rule.level)
 
-        elif rule.rule_type == "max_daily_trades":
-            value = ctx.get("today_trades", 0)
-            if value >= rule.threshold:
-                return RiskResult(False, RiskAction.REJECT,
-                                  [f"Daily trades {value} >= max {rule.threshold}"], rule.level)
+# ---------------------------------------------------------------------------
+# Layer-specific checks
+# ---------------------------------------------------------------------------
 
-        elif rule.rule_type == "max_drawdown":
-            value = ctx.get("drawdown", 0)
-            if value > rule.threshold:
-                return RiskResult(False, RiskAction.REJECT,
-                                  [f"Drawdown {value}% exceeds max {rule.threshold}%"], rule.level)
+def _check_account_layer(
+    rule: RiskRule, intent: OrderIntent, ctx: dict[str, Any], result: RiskResult
+) -> None:
+    """Account-level risk: max daily loss, max daily trade count."""
+    threshold = float(rule.threshold)
+    match rule.rule_type:
+        case "max_loss":
+            daily_loss = ctx.get("account_daily_loss", 0.0)
+            if daily_loss > threshold:
+                _apply_rule(rule, result, f"账户日亏损 {daily_loss} 超过阈值 {threshold}")
+        case "max_daily_trades":
+            daily_trades = ctx.get("account_daily_trades", 0)
+            if daily_trades >= int(threshold):
+                _apply_rule(rule, result, f"账户日交易次数 {daily_trades} 超过阈值 {int(threshold)}")
 
-        elif rule.rule_type == "max_position_size":
-            qty = order.get("quantity", 0)
-            if qty > rule.threshold:
-                return RiskResult(False, RiskAction.REJECT,
-                                  [f"Position size {qty} exceeds max {rule.threshold}"], rule.level)
 
-        elif rule.rule_type == "min_order_size":
-            qty = order.get("quantity", 0)
-            if qty < rule.threshold:
-                return RiskResult(False, RiskAction.REJECT,
-                                  [f"Order size {qty} below min {rule.threshold}"], rule.level)
+def _check_exchange_layer(
+    rule: RiskRule, intent: OrderIntent, ctx: dict[str, Any], result: RiskResult
+) -> None:
+    """Exchange-level risk: exchange-specific limits."""
+    threshold = float(rule.threshold)
+    match rule.rule_type:
+        case "max_position_ratio":
+            ratio = ctx.get("exchange_position_ratio", 0.0)
+            if ratio > threshold:
+                _apply_rule(rule, result, f"交易所持仓比例 {ratio:.2%} 超过阈值 {threshold:.2%}")
 
-        elif rule.rule_type == "max_open_orders":
-            value = ctx.get("open_orders", 0)
-            if value >= rule.threshold:
-                return RiskResult(False, RiskAction.REJECT,
-                                  [f"Open orders {value} >= max {rule.threshold}"], rule.level)
 
-        elif rule.rule_type == "price_deviation":
-            value = ctx.get("price_deviation_pct", 0)
-            if value > rule.threshold:
-                return RiskResult(False, RiskAction.WARN,
-                                  [f"Price deviation {value}% > {rule.threshold}%"], rule.level)
+def _check_strategy_layer(
+    rule: RiskRule, intent: OrderIntent, ctx: dict[str, Any], result: RiskResult
+) -> None:
+    """Strategy-level risk: max open positions per strategy."""
+    threshold = float(rule.threshold)
+    match rule.rule_type:
+        case "max_open_positions":
+            open_positions = ctx.get("strategy_open_positions", 0)
+            if open_positions >= int(threshold):
+                _apply_rule(rule, result, f"策略持仓数 {open_positions} 超过阈值 {int(threshold)}")
 
-        return RiskResult(True, RiskAction.PASS, [], rule.level)
 
-    def _check_order_frequency(self, order: dict) -> RiskResult:
-        """Throttle: max 10 orders per minute by default."""
-        now = datetime.utcnow()
-        self._order_timestamps = [t for t in self._order_timestamps if now - t < timedelta(minutes=1)]
-        self._order_timestamps.append(now)
-        if len(self._order_timestamps) > 10:
-            return RiskResult(False, RiskAction.THROTTLE,
-                              [f"Order frequency too high: {len(self._order_timestamps)}/min"], "order")
-        return RiskResult(True, RiskAction.PASS, [], "order")
+def _check_symbol_layer(
+    rule: RiskRule, intent: OrderIntent, ctx: dict[str, Any], result: RiskResult
+) -> None:
+    """Symbol-level risk: position limits per trading pair."""
+    threshold = float(rule.threshold)
+    match rule.rule_type:
+        case "max_position_size":
+            current_size = ctx.get("symbol_position_size", 0.0)
+            if current_size + float(intent.quantity) > threshold:
+                _apply_rule(rule, result, f"交易对 {intent.symbol} 持仓将超过阈值 {threshold}")
+
+
+def _check_order_layer(
+    rule: RiskRule, intent: OrderIntent, ctx: dict[str, Any], result: RiskResult
+) -> None:
+    """Order-level risk: single order size, price sanity."""
+    threshold = float(rule.threshold)
+    match rule.rule_type:
+        case "max_order_size":
+            if float(intent.quantity) > threshold:
+                _apply_rule(rule, result, f"单笔订单数量 {intent.quantity} 超过阈值 {threshold}")
+        case "min_order_size":
+            if float(intent.quantity) < threshold:
+                _apply_rule(rule, result, f"单笔订单数量 {intent.quantity} 低于最小阈值 {threshold}")
+        case "price_deviation":
+            deviation = ctx.get("price_deviation_pct", 0.0)
+            if deviation > threshold:
+                _apply_rule(rule, result, f"价格偏差 {deviation:.2%} 超过阈值 {threshold:.2%}")
+
+
+def _apply_rule(rule: RiskRule, result: RiskResult, message: str) -> None:
+    """Apply a risk rule's action to the result."""
+    match rule.action:
+        case "reject":
+            result.action = RiskAction.REJECT
+            result.add_reason(message)
+        case "warn":
+            if result.action == RiskAction.APPROVE:
+                result.action = RiskAction.WARN
+            result.add_reason(message)
+        case "throttle":
+            result.add_reason(f"[限流] {message}")

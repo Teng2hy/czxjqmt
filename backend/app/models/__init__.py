@@ -9,6 +9,8 @@ from .risk import RiskRule, RiskEvent
 from .backtest import BacktestResult
 from .audit import AuditLog
 
+from .instrument import InstrumentRule
+
 __all__ = [
     "Base",
     "Exchange",
@@ -24,4 +26,5 @@ __all__ = [
     "RiskEvent",
     "BacktestResult",
     "AuditLog",
+    "InstrumentRule",
 ]

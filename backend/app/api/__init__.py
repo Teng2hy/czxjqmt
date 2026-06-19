@@ -8,12 +8,15 @@ from .exchanges import router as exchanges_router
 from .accounts import router as accounts_router
 from .market import router as market_router
 from .strategies import router as strategies_router
+from .strategy_versions import router as strategy_versions_router
 from .orders import router as orders_router
 from .positions import router as positions_router
 from .risk import router as risk_router
 from .backtest import router as backtest_router
 from .paper import router as paper_router
 from .logs import router as logs_router
+from .instruments import router as instruments_router
+from .monitoring import router as monitoring_router
 
 api_router = APIRouter(prefix="/api")
 
@@ -22,9 +25,12 @@ api_router.include_router(exchanges_router, tags=["exchanges"])
 api_router.include_router(accounts_router, tags=["accounts"])
 api_router.include_router(market_router, tags=["market"])
 api_router.include_router(strategies_router, tags=["strategies"])
+api_router.include_router(strategy_versions_router, tags=["strategy-versions"])
 api_router.include_router(orders_router, tags=["orders"])
 api_router.include_router(positions_router, tags=["positions"])
 api_router.include_router(risk_router, tags=["risk"])
 api_router.include_router(backtest_router, tags=["backtest"])
 api_router.include_router(paper_router, tags=["paper"])
 api_router.include_router(logs_router, tags=["logs"])
+api_router.include_router(instruments_router, tags=["instruments"])
+api_router.include_router(monitoring_router, tags=["monitoring"])

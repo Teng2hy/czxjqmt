@@ -27,7 +27,7 @@ export default function SettingsPage() {
             <Tag color="red">已关闭</Tag>
           </Descriptions.Item>
           <Descriptions.Item label="默认模式">TestNet（测试网）</Descriptions.Item>
-          <Descriptions.Item label="API Key 加密">AES-256-CBC</Descriptions.Item>
+          <Descriptions.Item label="API Key 加密">AES-256-GCM</Descriptions.Item>
           <Descriptions.Item label="风控引擎">
             <Tag color="green">启用</Tag>
           </Descriptions.Item>
@@ -40,7 +40,7 @@ export default function SettingsPage() {
         styles={{ header: { borderColor: 'rgba(255,255,255,0.08)' } }}
       >
         <Paragraph style={{ color: '#8c8c8c' }}>
-          API Key 使用 AES-256-CBC 加密存储。加密密钥通过环境变量 XUANJING_ENCRYPTION_KEY 配置。
+          API Key 使用 AES-256-GCM 加密存储。加密密钥通过环境变量 XUANJING_ENCRYPTION_KEY 配置。
           请确保在生产环境中设置强密钥，且不要将密钥提交到代码仓库。
         </Paragraph>
         <Form layout="vertical">

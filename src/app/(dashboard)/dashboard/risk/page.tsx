@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Card, Table, Tag, Button, Modal, Form, Input, Select, Space, Typography, message, Tabs } from 'antd';
 import { PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import type { RiskRule, RiskEvent } from '@/types';
+import { get, post } from '@/lib/api-client';
 
 const { Title } = Typography;
 
@@ -21,45 +23,35 @@ const severityMap: Record<string, { color: string; text: string }> = {
 };
 
 export default function RiskPage() {
-  const [rules, setRules] = useState<Record<string, unknown>[]>([]);
-  const [events, setEvents] = useState<Record<string, unknown>[]>([]);
+  const [rules, setRules] = useState<RiskRule[]>([]);
+  const [events, setEvents] = useState<RiskEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
-    try {
-      const [rulesRes, eventsRes] = await Promise.all([
-        fetch('/api/risk/rules'),
-        fetch('/api/risk/events'),
-      ]);
-      const rulesJson = await rulesRes.json();
-      const eventsJson = await eventsRes.json();
-      if (rulesJson.success) setRules(rulesJson.data || []);
-      if (eventsJson.success) setEvents(eventsJson.data?.data || []);
-    } finally {
-      setLoading(false);
-    }
-  };
+    const [rulesRes, eventsRes] = await Promise.all([
+      get<RiskRule[]>('/risk/rules'),
+      get<{ data: RiskEvent[] }>('/risk/events'),
+    ]);
+    if (rulesRes.success && rulesRes.data) setRules(rulesRes.data);
+    if (eventsRes.success && eventsRes.data) setEvents(eventsRes.data.data || []);
+    setLoading(false);
+  }, []);
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   const handleAddRule = async () => {
     const values = await form.validateFields();
-    const res = await fetch('/api/risk/rules', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(values),
-    });
-    const json = await res.json();
-    if (json.success) {
+    const res = await post<RiskRule>('/risk/rules', values);
+    if (res.success) {
       message.success('风控规则创建成功');
       setModalOpen(false);
       form.resetFields();
       fetchData();
     } else {
-      message.error(json.error || '创建失败');
+      message.error(res.error || '创建失败');
     }
   };
 

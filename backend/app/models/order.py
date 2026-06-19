@@ -2,18 +2,17 @@
 from __future__ import annotations
 
 from datetime import datetime
-from uuid import uuid4
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .base import Base
+from .base import Base, generate_uuid
 
 
 class OrderIntent(Base):
     __tablename__ = "order_intents"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     strategy_id: Mapped[str] = mapped_column(String(36), ForeignKey("strategies.id", ondelete="SET NULL"))
     account_id: Mapped[str] = mapped_column(String(36), ForeignKey("accounts.id", ondelete="SET NULL"))
     symbol: Mapped[str] = mapped_column(String(30), nullable=False)
@@ -29,7 +28,7 @@ class OrderIntent(Base):
 class Order(Base):
     __tablename__ = "orders"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     intent_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("order_intents.id", ondelete="SET NULL"))
     strategy_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("strategies.id", ondelete="SET NULL"))
     account_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("accounts.id", ondelete="SET NULL"))

@@ -2,19 +2,18 @@
 from __future__ import annotations
 
 from datetime import datetime
-from uuid import uuid4
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, String, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .base import Base
+from .base import Base, generate_uuid
 
 
 class Account(Base):
     __tablename__ = "accounts"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     exchange_id: Mapped[str] = mapped_column(String(36), ForeignKey("exchanges.id", ondelete="CASCADE"), nullable=False)
     mode: Mapped[str] = mapped_column(String(20), default="testnet")  # testnet | live
@@ -27,7 +26,7 @@ class Account(Base):
 class ApiKey(Base):
     __tablename__ = "api_keys"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     account_id: Mapped[str] = mapped_column(String(36), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False)
     label: Mapped[str] = mapped_column(String(100), nullable=False)
     encrypted_key: Mapped[str] = mapped_column(String(500), nullable=False)

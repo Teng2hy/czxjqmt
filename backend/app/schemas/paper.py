@@ -24,11 +24,11 @@ class PaperOrderOut(BaseModel):
     symbol: str
     side: str
     order_type: str
-    quantity: float
-    price: float | None = None
-    filled_quantity: float
-    avg_fill_price: float | None = None
-    fee: float | None = None
+    quantity: str
+    price: str | None = None
+    filled_quantity: str
+    avg_fill_price: str | None = None
+    fee: str | None = None
     status: str
     error_message: str | None = None
     is_paper: bool = True
@@ -44,10 +44,10 @@ class PaperPositionOut(BaseModel):
     strategy_id: str | None = None
     symbol: str
     side: str
-    quantity: float
-    entry_price: float
-    mark_price: float | None = None
-    unrealized_pnl: float | None = None
+    quantity: str
+    entry_price: str
+    mark_price: str | None = None
+    unrealized_pnl: str | None = None
     leverage: int = 1
     is_paper: bool = True
     opened_at: datetime

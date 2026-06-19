@@ -2,18 +2,17 @@
 from __future__ import annotations
 
 from datetime import datetime
-from uuid import uuid4
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from .base import Base
+from .base import Base, generate_uuid
 
 
 class RiskRule(Base):
     __tablename__ = "risk_rules"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     level: Mapped[str] = mapped_column(String(20), nullable=False)  # account/exchange/strategy/symbol/order
     target_id: Mapped[str | None] = mapped_column(String(36))
     rule_type: Mapped[str] = mapped_column(String(50), nullable=False)  # max_loss/max_position/frequency/...
@@ -27,7 +26,7 @@ class RiskRule(Base):
 class RiskEvent(Base):
     __tablename__ = "risk_events"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
     rule_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("risk_rules.id", ondelete="SET NULL"))
     intent_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("order_intents.id", ondelete="SET NULL"))
     level: Mapped[str] = mapped_column(String(20), nullable=False)

@@ -1,212 +1,237 @@
-"""Exchange adapter abstraction + Gate implementation."""
+"""Exchange adapter abstraction layer.
+
+Every exchange adapter must implement this interface so the strategy layer
+never cares about exchange-specific details.
+"""
 from __future__ import annotations
 
-import logging
-from abc import ABC, abstractmethod
+import abc
 from dataclasses import dataclass, field
-from datetime import datetime
-from enum import Enum
+from decimal import Decimal
 from typing import Any
 
-import ccxt.async_support as ccxt
+import ccxt.async_support as ccxt_async
 
-logger = logging.getLogger(__name__)
-
-
-class MarketType(str, Enum):
-    SPOT = "spot"
-    SWAP = "swap"  # USDT perpetual
+# Adapter registry: slug → adapter class
+_REGISTRY: dict[str, type[ExchangeAdapter]] = {}
 
 
-@dataclass
-class Ticker:
-    symbol: str
-    last: float
-    bid: float
-    ask: float
-    high_24h: float
-    low_24h: float
-    volume_24h: float
-    timestamp: datetime
+def register_adapter(slug: str):
+    """Decorator to register an adapter class under *slug*."""
+    def wrapper(cls: type[ExchangeAdapter]):
+        _REGISTRY[slug] = cls
+        return cls
+    return wrapper
 
 
-@dataclass
-class KlineData:
-    timestamp: datetime
-    open: float
-    high: float
-    low: float
-    close: float
-    volume: float
+def get_adapter(slug: str) -> ExchangeAdapter | None:
+    """Instantiate an adapter for *slug* (no credentials)."""
+    cls = _REGISTRY.get(slug)
+    return cls() if cls else None
 
 
-@dataclass
-class OrderResult:
-    id: str
-    symbol: str
-    side: str
-    order_type: str
-    quantity: float
-    price: float | None
-    filled_quantity: float
-    avg_fill_price: float | None
-    fee: float | None
-    status: str
-    timestamp: datetime
+def list_adapters() -> list[str]:
+    """Return registered adapter slugs."""
+    return list(_REGISTRY.keys())
+
+
+def get_adapter_with_creds(slug: str, api_key: str, api_secret: str,
+                           *, testnet: bool = True) -> ExchangeAdapter | None:
+    """Instantiate an adapter with credentials."""
+    cls = _REGISTRY.get(slug)
+    return cls(api_key=api_key, api_secret=api_secret, testnet=testnet) if cls else None
 
 
 @dataclass
 class BalanceInfo:
-    total: dict[str, float] = field(default_factory=dict)
-    free: dict[str, float] = field(default_factory=dict)
-    used: dict[str, float] = field(default_factory=dict)
+    """Normalized balance snapshot."""
+    total: dict[str, Decimal] = field(default_factory=dict)
+    free: dict[str, Decimal] = field(default_factory=dict)
+    used: dict[str, Decimal] = field(default_factory=dict)
+    timestamp: int = 0
 
 
-class ExchangeAdapter(ABC):
-    """Unified exchange interface — strategies never see exchange internals."""
-
-    @abstractmethod
-    async def get_ticker(self, symbol: str, market_type: MarketType = MarketType.SPOT) -> Ticker: ...
-
-    @abstractmethod
-    async def get_klines(
-        self, symbol: str, timeframe: str = "1h", limit: int = 100,
-        market_type: MarketType = MarketType.SPOT,
-    ) -> list[KlineData]: ...
-
-    @abstractmethod
-    async def place_order(
-        self, symbol: str, side: str, order_type: str, quantity: float,
-        price: float | None = None, market_type: MarketType = MarketType.SPOT,
-    ) -> OrderResult: ...
-
-    @abstractmethod
-    async def cancel_order(self, order_id: str, symbol: str, market_type: MarketType = MarketType.SPOT) -> bool: ...
-
-    @abstractmethod
-    async def get_balance(self, market_type: MarketType = MarketType.SPOT) -> BalanceInfo: ...
-
-    @abstractmethod
-    async def get_positions(self, market_type: MarketType = MarketType.SWAP) -> list[dict]: ...
-
-    @abstractmethod
-    async def close(self) -> None: ...
+@dataclass
+class PositionInfo:
+    """Normalized position."""
+    symbol: str = ""
+    side: str = ""
+    quantity: Decimal = Decimal("0")
+    entry_price: Decimal = Decimal("0")
+    mark_price: Decimal = Decimal("0")
+    unrealized_pnl: Decimal = Decimal("0")
+    leverage: int = 1
+    liquidation_price: Decimal = Decimal("0")
 
 
-class GateAdapter(ExchangeAdapter):
-    """Gate.io adapter using ccxt."""
+class ExchangeAdapter(abc.ABC):
+    """Abstract base for exchange adapters."""
 
-    def __init__(self, api_key: str = "", api_secret: str = "", testnet: bool = True) -> None:
-        self._exchange = ccxt.gate({
-            "apiKey": api_key,
-            "secret": api_secret,
-            "sandbox": testnet,
-            "enableRateLimit": True,
-        })
+    def __init__(
+        self,
+        api_key: str = "",
+        api_secret: str = "",
+        *,
+        testnet: bool = True,
+    ):
+        self.api_key = api_key
+        self.api_secret = api_secret
+        self.testnet = testnet
+        self._exchange: ccxt_async.Exchange | None = None
 
-    def _symbol_for_market(self, symbol: str, market_type: MarketType) -> str:
-        if market_type == MarketType.SWAP:
-            return symbol.replace("/", "_").replace("USDT", "USDT:USDT")
-        return symbol
+    # ---- lifecycle ---------------------------------------------------------
 
-    async def get_ticker(self, symbol: str, market_type: MarketType = MarketType.SPOT) -> Ticker:
-        sym = self._symbol_for_market(symbol, market_type)
-        if market_type == MarketType.SWAP:
-            t = await self._exchange.fetch_ticker(sym, params={"type": "swap"})
-        else:
-            t = await self._exchange.fetch_ticker(sym)
-        return Ticker(
-            symbol=symbol,
-            last=t.get("last", 0),
-            bid=t.get("bid", 0),
-            ask=t.get("ask", 0),
-            high_24h=t.get("high", 0),
-            low_24h=t.get("low", 0),
-            volume_24h=t.get("baseVolume", 0),
-            timestamp=datetime.utcnow(),
-        )
+    async def close(self):
+        """Clean up resources (close ccxt exchange)."""
+        if self._exchange is not None:
+            await self._exchange.close()
+            self._exchange = None
 
-    async def get_klines(
-        self, symbol: str, timeframe: str = "1h", limit: int = 100,
-        market_type: MarketType = MarketType.SPOT,
-    ) -> list[KlineData]:
-        sym = self._symbol_for_market(symbol, market_type)
-        params = {"type": "swap"} if market_type == MarketType.SWAP else {}
-        ohlcv = await self._exchange.fetch_ohlcv(sym, timeframe, limit=limit, params=params)
+    # ---- abstract interface ------------------------------------------------
+
+    @abc.abstractmethod
+    def _create_exchange(self) -> ccxt_async.Exchange:
+        """Create and return a configured ccxt exchange instance."""
+        ...
+
+    def _ensure_exchange(self) -> ccxt_async.Exchange:
+        if self._exchange is None:
+            self._exchange = self._create_exchange()
+        return self._exchange
+
+    # ---- public API --------------------------------------------------------
+
+    async def fetch_ohlcv(
+        self,
+        symbol: str,
+        timeframe: str = "1h",
+        since: int | None = None,
+        limit: int = 500,
+        *,
+        market_type: str = "spot",
+    ) -> list[dict]:
+        """Fetch OHLCV candle data.
+
+        Returns:
+            List of dicts with keys: timestamp, open, high, low, close, volume.
+        """
+        ex = self._ensure_exchange()
+        if market_type == "futures" and hasattr(ex, "options"):
+            ex.options["defaultType"] = "swap"
+
+        raw = await ex.fetch_ohlcv(symbol, timeframe, since=since, limit=limit)
         return [
-            KlineData(
-                timestamp=datetime.utcfromtimestamp(c[0] / 1000),
-                open=c[1], high=c[2], low=c[3], close=c[4], volume=c[5],
-            )
-            for c in ohlcv
+            {
+                "timestamp": row[0],
+                "open": row[1],
+                "high": row[2],
+                "low": row[3],
+                "close": row[4],
+                "volume": row[5],
+            }
+            for row in raw
         ]
 
-    async def place_order(
-        self, symbol: str, side: str, order_type: str, quantity: float,
-        price: float | None = None, market_type: MarketType = MarketType.SPOT,
-    ) -> OrderResult:
-        sym = self._symbol_for_market(symbol, market_type)
-        params = {"type": "swap"} if market_type == MarketType.SWAP else {}
-        if order_type == "market":
-            result = await self._exchange.create_order(sym, "market", side, quantity, params=params)
-        else:
-            if price is None:
-                raise ValueError("Limit order requires a price")
-            result = await self._exchange.create_order(sym, "limit", side, quantity, price, params=params)
-        return OrderResult(
-            id=result["id"],
-            symbol=symbol,
-            side=side,
-            order_type=order_type,
-            quantity=quantity,
-            price=price,
-            filled_quantity=result.get("filled", 0),
-            avg_fill_price=result.get("average"),
-            fee=result.get("fee", {}).get("cost"),
-            status=result.get("status", "open"),
-            timestamp=datetime.utcnow(),
-        )
+    async def fetch_ticker(
+        self,
+        symbol: str,
+        *,
+        market_type: str = "spot",
+    ) -> dict[str, Any]:
+        """Fetch latest ticker for symbol."""
+        ex = self._ensure_exchange()
+        if market_type == "futures" and hasattr(ex, "options"):
+            ex.options["defaultType"] = "swap"
+        return await ex.fetch_ticker(symbol)
 
-    async def cancel_order(self, order_id: str, symbol: str, market_type: MarketType = MarketType.SPOT) -> bool:
-        sym = self._symbol_for_market(symbol, market_type)
-        try:
-            params = {"type": "swap"} if market_type == MarketType.SWAP else {}
-            await self._exchange.cancel_order(order_id, sym, params=params)
-            return True
-        except Exception as e:
-            logger.error(f"Cancel order failed: {e}")
-            return False
+    async def load_markets(self, *, market_type: str = "spot") -> dict[str, Any]:
+        """Load exchange market info (symbols, precision, limits)."""
+        ex = self._ensure_exchange()
+        if market_type == "futures" and hasattr(ex, "options"):
+            ex.options["defaultType"] = "swap"
+        markets = await ex.load_markets()
+        result = {}
+        for sym, info in markets.items():
+            result[sym] = {
+                "id": info.get("id"),
+                "symbol": info.get("symbol"),
+                "base": info.get("base"),
+                "quote": info.get("quote"),
+                "active": info.get("active"),
+                "type": info.get("type"),
+                "spot": info.get("spot"),
+                "future": info.get("future"),
+                "swap": info.get("swap"),
+                "precision": info.get("precision"),
+                "limits": info.get("limits"),
+            }
+        return result
 
-    async def get_balance(self, market_type: MarketType = MarketType.SPOT) -> BalanceInfo:
-        balance = await self._exchange.fetch_balance()
+    async def fetch_balance(self) -> BalanceInfo:
+        """Fetch account balance."""
+        ex = self._ensure_exchange()
+        raw = await ex.fetch_balance()
         return BalanceInfo(
-            total=balance.get("total", {}),
-            free=balance.get("free", {}),
-            used=balance.get("used", {}),
+            total={k: Decimal(str(v)) for k, v in (raw.get("total") or {}).items() if v},
+            free={k: Decimal(str(v)) for k, v in (raw.get("free") or {}).items() if v},
+            used={k: Decimal(str(v)) for k, v in (raw.get("used") or {}).items() if v},
+            timestamp=raw.get("timestamp", 0) or 0,
         )
 
-    async def get_positions(self, market_type: MarketType = MarketType.SWAP) -> list[dict]:
-        if market_type == MarketType.SWAP:
-            positions = await self._exchange.fetch_positions()
-            return [p for p in positions if float(p.get("contracts", 0)) > 0]
-        return []
+    async def fetch_positions(self, symbols: list[str] | None = None) -> list[PositionInfo]:
+        """Fetch futures positions."""
+        ex = self._ensure_exchange()
+        if hasattr(ex, "options"):
+            ex.options["defaultType"] = "swap"
+        raw = await ex.fetch_positions(symbols)
+        return [
+            PositionInfo(
+                symbol=p.get("symbol", ""),
+                side=p.get("side", ""),
+                quantity=Decimal(str(p.get("contracts", 0) or 0)),
+                entry_price=Decimal(str(p.get("entryPrice", 0) or 0)),
+                mark_price=Decimal(str(p.get("markPrice", 0) or 0)),
+                unrealized_pnl=Decimal(str(p.get("unrealizedPnl", 0) or 0)),
+                leverage=int(p.get("leverage", 1) or 1),
+                liquidation_price=Decimal(str(p.get("liquidationPrice", 0) or 0)),
+            )
+            for p in raw
+        ]
 
-    async def close(self) -> None:
-        await self._exchange.close()
+    async def create_order(
+        self,
+        symbol: str,
+        side: str,
+        order_type: str,
+        quantity: float,
+        price: float | None = None,
+        *,
+        market_type: str = "spot",
+        params: dict | None = None,
+    ) -> dict[str, Any]:
+        """Create an order on the exchange."""
+        ex = self._ensure_exchange()
+        if market_type == "futures" and hasattr(ex, "options"):
+            ex.options["defaultType"] = "swap"
+        order = await ex.create_order(
+            symbol, order_type, side, quantity, price, params or {}
+        )
+        return dict(order)
 
+    async def cancel_order(self, order_id: str, symbol: str) -> dict[str, Any]:
+        """Cancel an order."""
+        ex = self._ensure_exchange()
+        order = await ex.cancel_order(order_id, symbol)
+        return dict(order)
 
-# Registry
-_ADAPTERS: dict[str, type[ExchangeAdapter]] = {
-    "gate": GateAdapter,
-}
+    async def fetch_order(self, order_id: str, symbol: str) -> dict[str, Any]:
+        """Fetch order status."""
+        ex = self._ensure_exchange()
+        order = await ex.fetch_order(order_id, symbol)
+        return dict(order)
 
-
-def get_adapter_class(slug: str) -> type[ExchangeAdapter]:
-    cls = _ADAPTERS.get(slug)
-    if cls is None:
-        raise ValueError(f"Unknown exchange adapter: {slug}")
-    return cls
-
-
-def create_adapter(slug: str, **kwargs: Any) -> ExchangeAdapter:
-    return get_adapter_class(slug)(**kwargs)
+    async def fetch_open_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
+        """Fetch open orders."""
+        ex = self._ensure_exchange()
+        orders = await ex.fetch_open_orders(symbol)
+        return [dict(o) for o in orders]

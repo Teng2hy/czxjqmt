@@ -1,46 +1,48 @@
-"""Order state machine — validates legal state transitions."""
+"""Order execution engine — state machine + submission.
+
+Order lifecycle:
+  pending → submitted → partial → filled
+                     ↘ canceled
+  pending → rejected
+  submitted/partial → error
+
+All state transitions are validated. Only forward transitions are allowed.
+"""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Literal
 
-
-@dataclass
-class StateTransition:
-    from_state: str
-    to_state: str
-
-
-# Legal transitions
-LEGAL_TRANSITIONS: list[StateTransition] = [
-    StateTransition("pending", "submitted"),
-    StateTransition("pending", "canceled"),
-    StateTransition("pending", "rejected"),
-    StateTransition("submitted", "partial"),
-    StateTransition("submitted", "filled"),
-    StateTransition("submitted", "canceled"),
-    StateTransition("submitted", "error"),
-    StateTransition("partial", "filled"),
-    StateTransition("partial", "canceled"),
-    StateTransition("partial", "error"),
+# Valid order statuses
+OrderStatus = Literal[
+    "pending", "submitted", "partial", "filled", "canceled", "rejected", "error"
 ]
 
-TRANSITION_MAP: dict[str, set[str]] = {}
-for t in LEGAL_TRANSITIONS:
-    TRANSITION_MAP.setdefault(t.from_state, set()).add(t.to_state)
+# Valid transitions: current_status → set of allowed next statuses
+_VALID_TRANSITIONS: dict[str, set[str]] = {
+    "pending": {"submitted", "rejected", "canceled"},
+    "submitted": {"partial", "filled", "canceled", "error"},
+    "partial": {"filled", "canceled", "error"},
+    "filled": set(),      # terminal
+    "canceled": set(),    # terminal
+    "rejected": set(),    # terminal
+    "error": set(),       # terminal
+}
 
 
-def can_transition(from_state: str, to_state: str) -> bool:
-    """Check if a state transition is legal."""
-    allowed = TRANSITION_MAP.get(from_state, set())
-    return to_state in allowed
+def can_transition(current: str, target: str) -> bool:
+    """Check whether a transition from current to target status is valid."""
+    return target in _VALID_TRANSITIONS.get(current, set())
 
 
-def validate_transition(from_state: str, to_state: str) -> None:
-    """Validate a transition, raise ValueError if illegal."""
-    if not can_transition(from_state, to_state):
-        raise ValueError(f"Illegal order state transition: {from_state} → {to_state}")
+def transition(current: str, target: str) -> str:
+    """Attempt a state transition. Returns the new status or raises ValueError."""
+    if not can_transition(current, target):
+        raise ValueError(f"Invalid order state transition: {current} → {target}")
+    return target
 
 
-def get_allowed_transitions(from_state: str) -> list[str]:
-    """Get all states reachable from the given state."""
-    return sorted(TRANSITION_MAP.get(from_state, set()))
+def is_terminal(status: str) -> bool:
+    """Check if the status is terminal (no further transitions possible)."""
+    return len(_VALID_TRANSITIONS.get(status, set())) == 0

@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, message, Row, Col, Statistic, Descriptions } from 'antd';
-import { PlusOutlined, ReloadOutlined, LineChartOutlined } from '@ant-design/icons';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, message, Row, Col } from 'antd';
+import { LineChartOutlined, ReloadOutlined } from '@ant-design/icons';
+import type { BacktestResult } from '@/types';
+import { get, post } from '@/lib/api-client';
 
 const { Title } = Typography;
 
@@ -14,39 +16,35 @@ const statusMap: Record<string, { color: string; text: string }> = {
 };
 
 export default function BacktestPage() {
-  const [results, setResults] = useState<Record<string, unknown>[]>([]);
+  const [results, setResults] = useState<BacktestResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
 
-  const fetchResults = async () => {
+  const fetchResults = useCallback(async () => {
     setLoading(true);
-    try {
-      const res = await fetch('/api/backtest');
-      const json = await res.json();
-      if (json.success) setResults(json.data || []);
-    } finally {
-      setLoading(false);
+    const res = await get<BacktestResult[]>('/backtest');
+    if (res.success && res.data) {
+      setResults(res.data);
     }
-  };
+    setLoading(false);
+  }, []);
 
-  useEffect(() => { fetchResults(); }, []);
+  useEffect(() => { fetchResults(); }, [fetchResults]);
 
   const handleRunBacktest = async () => {
     const values = await form.validateFields();
-    const res = await fetch('/api/backtest', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...values, initial_capital: Number(values.initial_capital) }),
+    const res = await post<BacktestResult>('/backtest', {
+      ...values,
+      initial_capital: Number(values.initial_capital),
     });
-    const json = await res.json();
-    if (json.success) {
+    if (res.success) {
       message.success('回测执行完成');
       setModalOpen(false);
       form.resetFields();
       fetchResults();
     } else {
-      message.error(json.error || '回测失败');
+      message.error(res.error || '回测失败');
     }
   };
 
@@ -58,7 +56,7 @@ export default function BacktestPage() {
     { title: '周期', dataIndex: 'timeframe', key: 'timeframe' },
     {
       title: '收益率', dataIndex: 'total_return', key: 'total_return',
-      render: (v: string | null) => {
+      render: (v: number | null) => {
         const val = Number(v || 0);
         return <span style={{ color: val >= 0 ? '#52c41a' : '#ff4d4f' }}>
           {(val * 100).toFixed(2)}%
@@ -67,19 +65,19 @@ export default function BacktestPage() {
     },
     {
       title: '最大回撤', dataIndex: 'max_drawdown', key: 'max_drawdown',
-      render: (v: string | null) => <span style={{ color: '#ff4d4f' }}>{((Number(v || 0)) * 100).toFixed(2)}%</span>,
+      render: (v: number | null) => <span style={{ color: '#ff4d4f' }}>{((Number(v || 0)) * 100).toFixed(2)}%</span>,
     },
     {
       title: '胜率', dataIndex: 'win_rate', key: 'win_rate',
-      render: (v: string | null) => `${((Number(v || 0)) * 100).toFixed(1)}%`,
+      render: (v: number | null) => `${((Number(v || 0)) * 100).toFixed(1)}%`,
     },
     {
       title: '盈亏比', dataIndex: 'profit_factor', key: 'profit_factor',
-      render: (v: string | null) => Number(v || 0).toFixed(2),
+      render: (v: number | null) => Number(v || 0).toFixed(2),
     },
     {
       title: 'Sharpe', dataIndex: 'sharpe_ratio', key: 'sharpe_ratio',
-      render: (v: string | null) => Number(v || 0).toFixed(2),
+      render: (v: number | null) => Number(v || 0).toFixed(2),
     },
     {
       title: '交易次数', dataIndex: 'total_trades', key: 'total_trades',

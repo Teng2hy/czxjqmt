@@ -1,54 +1,40 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, message, Switch } from 'antd';
+import React, { useEffect, useState, useCallback } from 'react';
+import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, message } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
+import type { Exchange } from '@/types';
+import { get, post } from '@/lib/api-client';
 
 const { Title } = Typography;
 
-interface ExchangeRecord {
-  id: string;
-  name: string;
-  slug: string;
-  is_active: boolean;
-  config: Record<string, unknown> | null;
-  created_at: string;
-}
-
 export default function ExchangesPage() {
-  const [exchanges, setExchanges] = useState<ExchangeRecord[]>([]);
+  const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [form] = Form.useForm();
 
-  const fetchExchanges = async () => {
+  const fetchExchanges = useCallback(async () => {
     setLoading(true);
-    try {
-      const res = await fetch('/api/exchanges');
-      const json = await res.json();
-      if (json.success) setExchanges(json.data || []);
-    } finally {
-      setLoading(false);
+    const res = await get<Exchange[]>('/exchanges');
+    if (res.success && res.data) {
+      setExchanges(res.data);
     }
-  };
+    setLoading(false);
+  }, []);
 
-  useEffect(() => { fetchExchanges(); }, []);
+  useEffect(() => { fetchExchanges(); }, [fetchExchanges]);
 
   const handleAdd = async () => {
     const values = await form.validateFields();
-    const res = await fetch('/api/exchanges', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(values),
-    });
-    const json = await res.json();
-    if (json.success) {
+    const res = await post<Exchange>('/exchanges', values);
+    if (res.success) {
       message.success('交易所添加成功');
       setModalOpen(false);
       form.resetFields();
       fetchExchanges();
     } else {
-      message.error(json.error || '添加失败');
+      message.error(res.error || '添加失败');
     }
   };
 

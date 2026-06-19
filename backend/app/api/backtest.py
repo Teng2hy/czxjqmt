@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.backtest import BacktestEngine, KlineBar
+from app.backtest import KlineBar, BacktestResult as BtResult, run_backtest
 from app.db import get_db
 from app.models import BacktestResult, Strategy
 from app.schemas import ApiResponse, BacktestResultOut, BacktestRun
@@ -26,16 +26,15 @@ async def list_backtest_results(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/backtest/run", response_model=ApiResponse[BacktestResultOut], status_code=201)
-async def run_backtest(body: BacktestRun, db: AsyncSession = Depends(get_db)):
+async def run_backtest_endpoint(body: BacktestRun, db: AsyncSession = Depends(get_db)):
     # Get strategy
     strategy = await db.get(Strategy, body.strategy_id)
 
     # Generate simulated klines for backtest
     klines = _generate_mock_klines(body.start_date, body.end_date, body.timeframe)
 
-    # Run backtest
-    engine = BacktestEngine()
-    stats = engine.run(
+    # Run backtest using the function-based API
+    stats: BtResult = run_backtest(
         klines=klines,
         strategy_type=strategy.type if strategy else "grid",
         params=strategy.params_json if strategy else {},
@@ -50,7 +49,7 @@ async def run_backtest(body: BacktestRun, db: AsyncSession = Depends(get_db)):
         start_date=body.start_date,
         end_date=body.end_date,
         initial_capital=body.initial_capital,
-        final_capital=stats.final_capital,
+        final_capital=stats.final_capital if hasattr(stats, "final_capital") else body.initial_capital,
         total_return=stats.total_return,
         max_drawdown=stats.max_drawdown,
         win_rate=stats.win_rate,
@@ -67,34 +66,35 @@ async def run_backtest(body: BacktestRun, db: AsyncSession = Depends(get_db)):
 
 
 def _generate_mock_klines(start_date: str, end_date: str, timeframe: str) -> list[KlineBar]:
-    """Generate mock kline data for backtesting when real data is not available."""
-    bars: list[KlineBar] = []
-    start = datetime.strptime(start_date, "%Y-%m-%d")
-    end = datetime.strptime(end_date, "%Y-%m-%d")
+    """Generate mock kline data for backtesting (placeholder)."""
+    start = datetime.fromisoformat(start_date).replace(tzinfo=timezone.utc)
+    end = datetime.fromisoformat(end_date).replace(tzinfo=timezone.utc)
+
+    # Determine bar interval in minutes
+    interval_map = {"1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240, "1d": 1440}
+    interval = interval_map.get(timeframe, 60)
+
+    klines: list[KlineBar] = []
+    current = start
     price = 30000.0
 
-    current = start
-    delta_map = {"1m": timedelta(minutes=1), "5m": timedelta(minutes=5),
-                 "15m": timedelta(minutes=15), "1h": timedelta(hours=1),
-                 "4h": timedelta(hours=4), "1d": timedelta(days=1)}
-    delta = delta_map.get(timeframe, timedelta(hours=1))
-
     while current < end:
-        change = random.gauss(0, 0.01)
-        high = price * (1 + abs(change) + random.uniform(0, 0.005))
-        low = price * (1 - abs(change) - random.uniform(0, 0.005))
-        close = price * (1 + change)
+        change_pct = random.gauss(0, 0.02)
+        open_price = price
+        high = price * (1 + abs(random.gauss(0, 0.01)))
+        low = price * (1 - abs(random.gauss(0, 0.01)))
+        close = price * (1 + change_pct)
         volume = random.uniform(100, 10000)
 
-        bars.append(KlineBar(
-            timestamp=current.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            open=round(price, 2),
-            high=round(high, 2),
-            low=round(low, 2),
-            close=round(close, 2),
-            volume=round(volume, 2),
+        klines.append(KlineBar(
+            timestamp=current,
+            open=open_price,
+            high=high,
+            low=low,
+            close=close,
+            volume=volume,
         ))
         price = close
-        current += delta
+        current += timedelta(minutes=interval)
 
-    return bars
+    return klines

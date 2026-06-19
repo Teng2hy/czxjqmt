@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Card, Table, Tag, Space, Typography, Select, Button } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
+import type { Order, PaginatedResponse } from '@/types';
+import { get } from '@/lib/api-client';
 
 const { Title } = Typography;
 
@@ -16,29 +18,25 @@ const statusMap: Record<string, { color: string; text: string }> = {
 };
 
 export default function OrdersPage() {
-  const [orders, setOrders] = useState<Record<string, unknown>[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
 
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
     setLoading(true);
-    try {
-      const params = new URLSearchParams({ page: String(page), pageSize: '20' });
-      if (statusFilter) params.set('status', statusFilter);
-      const res = await fetch(`/api/orders?${params}`);
-      const json = await res.json();
-      if (json.success) {
-        setOrders(json.data?.data || []);
-        setTotal(json.data?.total || 0);
-      }
-    } finally {
-      setLoading(false);
+    const params = new URLSearchParams({ page: String(page), page_size: '20' });
+    if (statusFilter) params.set('status', statusFilter);
+    const res = await get<PaginatedResponse<Order>>(`/orders?${params.toString()}`);
+    if (res.success && res.data) {
+      setOrders(res.data.data);
+      setTotal(res.data.total);
     }
-  };
+    setLoading(false);
+  }, [page, statusFilter]);
 
-  useEffect(() => { fetchOrders(); }, [page, statusFilter]);
+  useEffect(() => { fetchOrders(); }, [fetchOrders]);
 
   const columns = [
     { title: '交易对', dataIndex: 'symbol', key: 'symbol', render: (v: string) => <Tag color="cyan">{v}</Tag> },

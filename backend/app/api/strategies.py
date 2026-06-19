@@ -11,7 +11,7 @@ from app.schemas import (
     ApiResponse, PaginatedResponse, StrategyCreate, StrategyOut,
     StrategyTemplateOut, StrategyUpdate, StrategyVersionOut,
 )
-from app.strategies import TEMPLATES, get_default_params
+from app.strategies import TEMPLATES
 
 router = APIRouter()
 
@@ -48,7 +48,7 @@ async def list_templates():
             default_params=t.default_params,
             param_schema=t.param_schema,
         )
-        for t in TEMPLATES
+        for t in TEMPLATES.values()
     ]
     return ApiResponse(data=data)
 
@@ -63,7 +63,8 @@ async def get_strategy(strategy_id: str, db: AsyncSession = Depends(get_db)):
 
 @router.post("/strategies", response_model=ApiResponse[StrategyOut], status_code=201)
 async def create_strategy(body: StrategyCreate, db: AsyncSession = Depends(get_db)):
-    default_params = get_default_params(body.type)
+    template = TEMPLATES.get(body.type)
+    default_params = template.default_params.copy() if template else {}
     params = body.params_json or default_params
 
     strategy = Strategy(
