@@ -164,6 +164,8 @@ def _generate_signal(
             return _signal_bollinger(close_prices, params)
         case "grid":
             return _signal_grid(close_prices, params)
+        case "trend_pullback_vwap_atr":
+            return _signal_trend_pullback(klines, params)
         case _:
             return None
 
@@ -247,6 +249,17 @@ def _signal_grid(prices: list[float], params: dict) -> str | None:
     if grid_level > prev_level:
         return "short"
     return None
+
+
+def _signal_trend_pullback(klines: list[KlineBar], params: dict) -> str | None:
+    """Trend Pullback VWAP ATR strategy signal for backtesting."""
+    from app.strategies.trend_pullback_vwap_atr import TrendPullbackVwapAtrStrategy
+    strategy = TrendPullbackVwapAtrStrategy(params)
+    if len(klines) < strategy.min_bars:
+        return None
+    ind = strategy.compute_indicators(klines)
+    sig = strategy.check_entry(klines, ind)
+    return sig.signal
 
 
 def _ema(prices: list[float], period: int) -> float:

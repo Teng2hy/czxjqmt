@@ -12,23 +12,27 @@
 
 ### 核心原则
 1. **策略层不关心交易所差异** — 统一通过 `ExchangeAdapter` 接口交互
-2. **所有交易必须经过风控** — `evaluate_risk()` 在订单提交前强制校验
-3. **实盘默认关闭** — Account mode 默认 testnet，需显式开启 live
+2. **所有交易必须经过风控** — `evaluate_risk()` 在订单提交前强制校验（5层风控）
+3. **实盘默认关闭** — Account mode 默认 testnet，LiveGuard 需显式开启
 4. **API Key 加密存储** — AES-256-GCM，不明文显示，只展示掩码
 5. **订单全生命周期审计** — 每个状态变更均记录 AuditLog
+6. **熔断分级保护** — 4级熔断机制，从告警到紧急平仓
+7. **小资金实盘防护** — LiveGuard 默认限制杠杆/仓位/亏损
 
 ## 目录结构
 
 ```
 ├── backend/                     # Python FastAPI 后端
 │   ├── app/
-│   │   ├── api/                 # API 路由 (16个端点组)
+│   │   ├── api/                 # API 路由 (18个端点组)
 │   │   ├── core/                # 配置、安全、加密
 │   │   ├── db/                  # 数据库连接
 │   │   ├── models/              # SQLAlchemy ORM 模型 (14张表)
 │   │   ├── schemas/             # Pydantic v2 请求/响应模型
 │   │   ├── exchanges/           # 交易所适配器 (ccxt + Gate.io)
 │   │   ├── strategies/          # 策略引擎与模板
+│   │   │   ├── __init__.py      # StrategyTemplate基类 + TEMPLATES注册
+│   │   │   └── trend_pullback_vwap_atr.py  # 趋势回踩VWAP ATR策略
 │   │   ├── risk/                # 风控引擎 (5层)
 │   │   ├── execution/           # 订单状态机
 │   │   ├── backtest/            # 回测引擎
@@ -36,23 +40,26 @@
 │   │   ├── workers/             # Celery Worker + APScheduler
 │   │   └── services/            # 业务逻辑层
 │   │       ├── audit.py         # 审计日志服务
+│   │       ├── circuit_breaker.py # 熔断器(4级分级)
 │   │       ├── execution.py     # 执行引擎 (OrderIntent→风控→精度→下单)
+│   │       ├── live_guard.py    # 实盘防护(LiveGuard)
 │   │       ├── market.py        # K线下载/行情采集
-│   │       ├── monitoring.py    # 健康检查 + CircuitBreaker
+│   │       ├── monitoring.py    # 健康检查
 │   │       ├── position.py      # 持仓/余额同步
 │   │       ├── precision.py     # 精度校验与修正
 │   │       ├── sse_market.py    # SSE实时行情推送
 │   │       ├── strategy.py      # 策略版本管理
 │   │       └── symbol.py        # 交易对格式映射
-│   ├── main.py                  # FastAPI 入口
+│   ├── main.py                  # FastAPI 入口 (含默认风控规则初始化)
 │   └── requirements.txt
 ├── src/                         # Next.js 前端
 │   ├── app/
 │   │   ├── (dashboard)/         # 带侧边栏布局页面
-│   │   │   └── dashboard/       # 10个子页面
+│   │   │   └── dashboard/       # 11个子页面
 │   │   │       ├── page.tsx     # 控制台
 │   │   │       ├── market/      # 行情图表 (K线+实时行情)
 │   │   │       ├── orders/      # 订单管理 (下单/撤单/同步)
+│   │   │       ├── risk/        # 风控+熔断+实盘防护
 │   │   │       ├── settings/    # 系统设置 (API Key管理)
 │   │   │       └── ...          # 其余7个子页面
 │   │   └── layout.tsx
@@ -106,7 +113,18 @@
 | /api/positions/sync | POST | 同步持仓 |
 | /api/positions/balance-sync | POST | 同步余额 |
 | /api/risk/rules | GET/POST | 风控规则 |
+| /api/risk/rules/{id} | PATCH | 更新风控规则 |
+| /api/risk/rules/ensure-defaults | POST | 确保默认风控规则存在 |
 | /api/risk/events | GET | 风控事件 |
+| /api/circuit-breaker/status | GET | 熔断器状态 |
+| /api/circuit-breaker/trigger | POST | 手动触发熔断 |
+| /api/circuit-breaker/resolve | POST | 手动恢复熔断 |
+| /api/circuit-breaker/pause | POST | 一键暂停交易 |
+| /api/circuit-breaker/resume | POST | 一键恢复交易 |
+| /api/live-guard/status | GET | 实盘防护状态 |
+| /api/live-guard/enable | POST | 开启实盘交易 |
+| /api/live-guard/disable | POST | 关闭实盘交易 |
+| /api/live-guard/emergency-stop | POST | 一键紧急停止 |
 | /api/backtest | GET/POST | 回测结果/运行 |
 | /api/paper | GET | 模拟盘状态 |
 | /api/paper/orders | POST | 模拟盘下单 |
@@ -124,15 +142,78 @@
 ## 订单执行流程
 
 ```
-策略信号 → OrderIntent → 风控评估(5层) → 精度修正 → 交易所下单 → 状态同步 → 持仓更新
+策略信号 → OrderIntent → LiveGuard检查 → 风控评估(5层) → 精度修正 → 交易所下单 → 状态同步 → 持仓更新
                                                     ↓
-                                               AuditLog记录
+                                            熔断器检查 → AuditLog记录
 ```
 
 - `ExecutionService.submit_order()` 编排完整链路
 - 风控拒绝的订单仍创建 Order 记录(status=rejected)
 - 精度修正失败时降级使用原始参数
 - 模拟盘订单直接由 PaperBroker 处理
+- LiveGuard 在风控之前拦截实盘订单
+
+## 5层风控系统
+
+| 层级 | 检查项 | 默认规则 |
+|------|--------|----------|
+| 账户级 | 日最大亏损/最大回撤/持仓数/策略数/合约/做空/实盘 | 2%亏损,5%回撤,3持仓,3策略,禁合约/做空/实盘 |
+| 交易所级 | 资金占用/日亏损/持仓数/订单频率 | 50%资金,5%亏损,10持仓,60次/分 |
+| 策略级 | 资金比例/亏损比例/回撤/交易次数/连亏暂停 | 30%资金,5%亏损,10%回撤,50次/日,3连亏暂停 |
+| 交易对级 | 仓位比例/订单金额/滑点/黑名单/暂停 | 20%仓位,10000金额,0.3%滑点 |
+| 订单级 | 余额/仓位/杠杆/止损/滑点/重复/行情/频率/最小量/最大杠杆 | 逐项检查 |
+
+- `evaluate_risk()` 函数按层遍历所有 is_active 规则
+- 规则存储在 risk_rules 表，支持 API 动态配置
+- 风控事件记录到 risk_events 表
+
+## 熔断系统 (CircuitBreaker)
+
+4级分级：alert(告警) → pause_new(暂停开仓) → pause_all(全暂停) → emergency_close(紧急平仓)
+
+| 触发条件 | 一级阈值 | 二级阈值 | 三级阈值 | 四级阈值 |
+|----------|----------|----------|----------|----------|
+| API连续失败 | 3次 | 5次 | 10次 | - |
+| WS断开(秒) | 10s | 30s | - | - |
+| 订单状态UNKNOWN | - | 1次 | - | - |
+| 订单状态不一致 | 1次 | 3次 | - | - |
+| 权益异常波动 | - | - | 1次 | - |
+| 策略连续报错 | 3次 | 5次 | 10次 | - |
+| 交易所拒单过多 | 3次 | 5次 | - | - |
+
+- 熔断状态通过 `circuit_breaker` 单例管理
+- 支持手动触发/恢复，暂停/恢复交易
+- 所有熔断事件记录审计日志
+
+## 实盘防护 (LiveGuard)
+
+默认限制：
+- 最大资金: $10,000
+- 最大杠杆: 2x
+- 单笔风险: 0.5%
+- 日最大亏损: 2%
+- 连亏暂停: 3次
+- 禁止马丁加仓/亏损加仓/无止损开仓
+
+实盘启动条件（10项检查）：
+1. ENABLE_LIVE_TRADING=true 2. 用户二次确认 3. API Key无提现权限
+4. 风控配置完整 5. 策略已发布 6. 回测通过
+7. 模拟盘运行24h 8. TestNet通过 9. 持仓已同步 10. 无异常告警
+
+## 策略模板
+
+| 类型 | 名称 | 文件 |
+|------|------|------|
+| grid | 网格策略 | strategies/__init__.py |
+| macd | MACD策略 | strategies/__init__.py |
+| bollinger | 布林带策略 | strategies/__init__.py |
+| rsi | RSI策略 | strategies/__init__.py |
+| ma_cross | 均线交叉 | strategies/__init__.py |
+| trend_pullback_vwap_atr | 趋势回踩VWAP ATR | strategies/trend_pullback_vwap_atr.py |
+
+- 趋势回踩VWAP ATR策略: EMA20/50/200 + VWAP + ATR14 + RSI14 + VolumeMA20
+- 做多条件: 大趋势向上+回踩+放量确认+盈亏比≥1.5
+- 止损: 1.5x ATR, 止盈: 2x ATR
 
 ## 构建和测试命令
 
@@ -178,3 +259,4 @@ Next.js rewrites 作为备用代理方案
 - 所有订单生命周期事件自动记录 (order.intent/order.submitted/order.filled/order.cancelled等)
 - AuditService.log_order_event() 便捷方法
 - 审计日志查询支持按 resource_type/action_prefix/actor 过滤
+- 熔断事件也记录审计日志 (circuit_breaker.triggered/circuit_breaker.resolved)

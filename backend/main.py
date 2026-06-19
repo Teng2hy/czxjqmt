@@ -19,6 +19,16 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("XuanJing Quant API starting...")
+    # Initialize default risk rules on startup
+    try:
+        from app.db.session import get_db_context
+        from app.risk import ensure_default_rules
+        async with get_db_context() as db:
+            await ensure_default_rules(db)
+            await db.commit()
+        logger.info("Default risk rules initialized")
+    except Exception as e:
+        logger.warning("Failed to initialize default risk rules: %s", e)
     yield
     logger.info("XuanJing Quant API shutting down...")
 

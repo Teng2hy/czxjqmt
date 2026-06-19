@@ -54,3 +54,18 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
+
+
+from contextlib import asynccontextmanager as _acm
+
+
+@_acm
+async def get_db_context() -> AsyncGenerator[AsyncSession, None]:
+    """Context manager for getting a DB session outside of FastAPI deps."""
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise

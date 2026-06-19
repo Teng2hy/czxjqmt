@@ -9,11 +9,18 @@ Each template defines:
 """
 from __future__ import annotations
 
+from app.strategies.trend_pullback_vwap_atr import TrendPullbackVwapAtrStrategy, StrategySignal
+
+__all__ = ["StrategyTemplate", "TEMPLATES", "StrategyType", "TrendPullbackVwapAtrStrategy", "StrategySignal"]
+
 from typing import Any, Literal
 
 
 # Supported strategy type keys
-StrategyType = Literal["grid", "macd", "bollinger", "rsi", "ma_cross"]
+StrategyType = Literal[
+    "grid", "macd", "bollinger", "rsi", "ma_cross",
+    "trend_pullback_vwap_atr",
+]
 
 
 # Type alias for a parameter schema entry
@@ -133,6 +140,39 @@ TEMPLATES: dict[str, StrategyTemplate] = {
         param_schema=[
             {"key": "fastPeriod", "label": "快线周期", "type": "number", "default": 5, "required": True},
             {"key": "slowPeriod", "label": "慢线周期", "type": "number", "default": 20, "required": True},
+            {"key": "positionSize", "label": "仓位比例", "type": "number", "default": 0.1, "required": True},
+        ],
+    ),
+    "trend_pullback_vwap_atr": StrategyTemplate(
+        type="trend_pullback_vwap_atr",
+        name="趋势回踩 VWAP ATR 策略",
+        description="在上升趋势中回踩均线/VWAP支撑后入场，ATR动态止损止盈，适合趋势行情",
+        default_params={
+            "emaFast": 20,
+            "emaMid": 50,
+            "emaSlow": 200,
+            "vwapPeriod": 20,
+            "atrPeriod": 14,
+            "rsiPeriod": 14,
+            "volumeMaPeriod": 20,
+            "atrStopMultiplier": 1.5,
+            "atrTakeMultiplier": 2.0,
+            "minRiskReward": 1.5,
+            "rsiThreshold": 50,
+            "positionSize": 0.1,
+        },
+        param_schema=[
+            {"key": "emaFast", "label": "快速EMA周期", "type": "number", "default": 20, "required": True},
+            {"key": "emaMid", "label": "中期EMA周期", "type": "number", "default": 50, "required": True},
+            {"key": "emaSlow", "label": "慢速EMA周期", "type": "number", "default": 200, "required": True},
+            {"key": "vwapPeriod", "label": "VWAP周期", "type": "number", "default": 20, "required": True},
+            {"key": "atrPeriod", "label": "ATR周期", "type": "number", "default": 14, "required": True},
+            {"key": "rsiPeriod", "label": "RSI周期", "type": "number", "default": 14, "required": True},
+            {"key": "volumeMaPeriod", "label": "成交量均线周期", "type": "number", "default": 20, "required": True},
+            {"key": "atrStopMultiplier", "label": "止损ATR倍数", "type": "number", "default": 1.5, "required": True},
+            {"key": "atrTakeMultiplier", "label": "止盈ATR倍数", "type": "number", "default": 2.0, "required": True},
+            {"key": "minRiskReward", "label": "最小盈亏比", "type": "number", "default": 1.5, "required": True},
+            {"key": "rsiThreshold", "label": "RSI阈值", "type": "number", "default": 50, "required": True},
             {"key": "positionSize", "label": "仓位比例", "type": "number", "default": 0.1, "required": True},
         ],
     ),

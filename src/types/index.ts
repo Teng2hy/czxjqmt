@@ -85,7 +85,7 @@ export interface Ticker {
 }
 
 // --- 策略管理 ---
-export type StrategyType = 'grid' | 'macd' | 'rsi' | 'bollinger' | 'ma_cross' | 'custom';
+export type StrategyType = 'grid' | 'macd' | 'rsi' | 'bollinger' | 'ma_cross' | 'trend_pullback_vwap_atr' | 'custom';
 export type StrategyStatus = 'draft' | 'running' | 'paused' | 'stopped' | 'error';
 
 export interface Strategy {
@@ -381,4 +381,26 @@ export interface MarketTicker {
   volume: number;
   change: number;
   timestamp: number;
+}
+
+// --- 熔断器 ---
+export type BreakerLevel = 'alert' | 'pause_new' | 'pause_all' | 'emergency_close';
+
+export interface CircuitBreakerStatus {
+  current_level: BreakerLevel;
+  is_paused: boolean;
+  pause_reason: string;
+  pending_recovery: boolean;
+  can_open_new_position: boolean;
+  can_trade: boolean;
+  triggers: Record<string, { count: number; last_triggered_at: string | null }>;
+  rules: { trigger: string; level: BreakerLevel; threshold: number; enabled: boolean }[];
+}
+
+// --- 实盘防护 ---
+export interface LiveGuardChecklist {
+  can_enable: boolean;
+  checks: { name: string; passed: boolean; message: string }[];
+  failed_count: number;
+  passed_count: number;
 }

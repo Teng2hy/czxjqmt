@@ -17,6 +17,7 @@ from .paper import router as paper_router
 from .logs import router as logs_router
 from .instruments import router as instruments_router
 from .monitoring import router as monitoring_router
+from .guard import router as guard_router
 
 api_router = APIRouter(prefix="/api")
 
@@ -34,3 +35,4 @@ api_router.include_router(paper_router, tags=["paper"])
 api_router.include_router(logs_router, tags=["logs"])
 api_router.include_router(instruments_router, tags=["instruments"])
 api_router.include_router(monitoring_router, tags=["monitoring"])
+api_router.include_router(guard_router, tags=["guard"])

@@ -62,6 +62,27 @@ async def delete_risk_rule(rule_id: str, db: AsyncSession = Depends(get_db)):
     return ApiResponse(data=True)
 
 
+@router.patch("/risk/rules/{rule_id}/toggle", response_model=ApiResponse[RiskRuleOut])
+async def toggle_risk_rule(rule_id: str, db: AsyncSession = Depends(get_db)):
+    """Toggle a risk rule on/off."""
+    rule = await db.get(RiskRule, rule_id)
+    if not rule:
+        raise HTTPException(status_code=404, detail="Risk rule not found")
+    rule.is_active = not rule.is_active
+    await db.flush()
+    await db.refresh(rule)
+    return ApiResponse(data=RiskRuleOut.model_validate(rule))
+
+
+@router.post("/risk/rules/ensure-defaults", response_model=ApiResponse[dict])
+async def ensure_default_risk_rules(db: AsyncSession = Depends(get_db)):
+    """Ensure all default risk rules exist in the database."""
+    from app.risk import ensure_default_rules
+    await ensure_default_rules(db)
+    await db.commit()
+    return ApiResponse(data={"message": "Default risk rules ensured"})
+
+
 # ── Events ──
 
 @router.get("/risk/events", response_model=ApiResponse[PaginatedResponse[RiskEventOut]])

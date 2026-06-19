@@ -24,6 +24,7 @@ const typeMap: Record<StrategyType, string> = {
   rsi: 'RSI策略',
   bollinger: '布林带策略',
   ma_cross: '均线交叉',
+  trend_pullback_vwap_atr: '趋势回踩VWAP ATR',
   custom: '自定义策略',
 };
 
