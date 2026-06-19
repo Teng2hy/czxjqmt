@@ -14,6 +14,7 @@ import {
   SafetyCertificateOutlined,
   FileTextOutlined,
   SettingOutlined,
+  BarChartOutlined,
 } from '@ant-design/icons';
 import { usePathname, useRouter } from 'next/navigation';
 import zhCN from 'antd/locale/zh_CN';
@@ -22,6 +23,7 @@ const { Sider, Content, Header } = Layout;
 
 const menuItems = [
   { key: '/dashboard', icon: <DashboardOutlined />, label: '控制台' },
+  { key: '/dashboard/market', icon: <BarChartOutlined />, label: '行情数据' },
   { key: '/dashboard/exchanges', icon: <StockOutlined />, label: '交易所' },
   { key: '/dashboard/strategies', icon: <ThunderboltOutlined />, label: '策略管理' },
   { key: '/dashboard/backtest', icon: <LineChartOutlined />, label: '回测系统' },

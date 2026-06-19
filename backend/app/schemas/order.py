@@ -17,15 +17,18 @@ class OrderIntentCreate(BaseModel):
 
 
 class OrderCreate(BaseModel):
+    """Schema for creating and submitting an order through the full pipeline."""
     intent_id: str | None = None
     strategy_id: str | None = None
     account_id: str | None = None
-    symbol: str
-    side: str
-    order_type: str = "market"
-    quantity: float
+    symbol: str = Field(..., min_length=1)
+    side: str = Field(..., pattern="^(buy|sell)$")
+    order_type: str = Field(default="market", pattern="^(market|limit)$")
+    quantity: float = Field(..., gt=0)
     price: float | None = None
-    is_paper: bool = False
+    is_paper: bool = True  # Default to paper for safety
+    market_type: str = Field(default="spot", pattern="^(spot|futures|swap)$")
+    leverage: int = Field(default=1, ge=1, le=125)
 
 
 class OrderOut(BaseModel):
@@ -49,3 +52,9 @@ class OrderOut(BaseModel):
     updated_at: datetime | None = None
 
     model_config = {"from_attributes": True}
+
+
+class OrderCancelResult(BaseModel):
+    id: str
+    status: str
+    message: str | None = None

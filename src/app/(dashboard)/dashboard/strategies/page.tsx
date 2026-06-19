@@ -43,9 +43,9 @@ export default function StrategiesPage() {
 
   const fetchStrategies = useCallback(async () => {
     setLoading(true);
-    const res = await get<{ data: Strategy[]; total: number }>('/strategies');
+    const res = await get<Strategy[]>('/strategies');
     if (res.success && res.data) {
-      setStrategies(res.data.data || []);
+      setStrategies(res.data ?? []);
     }
     setLoading(false);
   }, []);

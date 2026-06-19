@@ -30,6 +30,13 @@ async def list_accounts(db: AsyncSession = Depends(get_db)):
         if ex:
             ao.exchange_name = ex.name
             ao.exchange_slug = ex.slug
+        # Get API key mask
+        key_result = await db.execute(
+            select(ApiKey).where(ApiKey.account_id == a.id)
+        )
+        api_key_rec = key_result.scalars().first()
+        if api_key_rec:
+            ao.api_key_mask = api_key_rec.key_mask
         out.append(ao)
     return ApiResponse(data=out)
 
@@ -65,6 +72,7 @@ async def create_account(body: AccountCreate, db: AsyncSession = Depends(get_db)
     out = AccountOut.model_validate(account)
     out.exchange_name = exchange.name
     out.exchange_slug = exchange.slug
+    out.api_key_mask = api_key.key_mask
     return ApiResponse(data=out)
 
 

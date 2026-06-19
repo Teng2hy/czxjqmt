@@ -10,16 +10,43 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select, and_
+from sqlalchemy import select, and_, update, delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.account import Account
+from app.core.config import get_settings
+from app.core.security import decrypt
+from app.models.account import Account, ApiKey
+from app.models.exchange import Exchange
 from app.models.position import Position
 from app.models.order import Order
-from app.exchanges import get_adapter
+from app.exchanges import get_adapter_with_creds, get_adapter
 
 logger = logging.getLogger(__name__)
+settings = get_settings()
+
+
+async def _get_authenticated_adapter(
+    db: AsyncSession, account: Account, exchange: Exchange
+):
+    """Build an authenticated adapter for the account."""
+    result = await db.execute(
+        select(ApiKey).where(ApiKey.account_id == account.id)
+    )
+    api_key_record = result.scalars().first()
+    if not api_key_record:
+        raise ValueError(f"No API key for account {account.id}")
+
+    raw_key = decrypt(api_key_record.encrypted_key, settings.encryption_key)
+    raw_secret = decrypt(api_key_record.encrypted_secret, settings.encryption_key)
+
+    is_testnet = account.mode == "testnet"
+    adapter = get_adapter_with_creds(
+        exchange.slug, raw_key, raw_secret, testnet=is_testnet
+    )
+    if adapter is None:
+        raise ValueError(f"No adapter for exchange: {exchange.slug}")
+    return adapter
 
 
 async def sync_positions(
@@ -29,87 +56,81 @@ async def sync_positions(
     """Fetch current positions from exchange and sync to DB.
 
     For futures accounts, fetches open positions.
-    For spot accounts, fetches balance and derives positions.
+    For spot accounts, derives positions from balance.
     """
-    # Load account
     result = await db.execute(select(Account).where(Account.id == account_id))
     account = result.scalar_one_or_none()
     if account is None:
         raise ValueError(f"Account not found: {account_id}")
 
-    # Load exchange adapter
-    adapter = get_adapter(account.exchange_slug)
-    if adapter is None:
-        raise ValueError(f"Exchange adapter not found: {account.exchange_slug}")
+    exchange = await db.get(Exchange, account.exchange_id)
+    if not exchange:
+        raise ValueError(f"Exchange not found for account {account_id}")
 
-    # Fetch positions from exchange
-    exchange_positions = await adapter.fetch_positions(account_id=account_id)
-    synced = []
+    adapter = await _get_authenticated_adapter(db, account, exchange)
 
-    for pos_data in exchange_positions:
-        symbol = pos_data["symbol"]
-        side = pos_data.get("side", "long")
-        quantity = Decimal(str(pos_data["quantity"]))
-        entry_price = Decimal(str(pos_data.get("entry_price", 0)))
-        mark_price = Decimal(str(pos_data.get("mark_price", 0)))
-        unrealized_pnl = Decimal(str(pos_data.get("unrealized_pnl", 0)))
-        leverage = pos_data.get("leverage", 1)
+    try:
+        # Fetch positions from exchange
+        exchange_positions = await adapter.fetch_positions()
+        synced = []
 
-        if quantity == 0:
-            # Close position if quantity is 0
-            await db.execute(
-                update(Position)
-                .where(and_(Position.account_id == account_id, Position.symbol == symbol))
-                .values(is_active=False, updated_at=datetime.now(timezone.utc))
-            )
-            continue
-
-        # Upsert position
-        row = {
-            "account_id": account_id,
-            "strategy_id": pos_data.get("strategy_id"),
-            "symbol": symbol,
-            "side": side,
-            "quantity": quantity,
-            "entry_price": entry_price,
-            "mark_price": mark_price,
-            "unrealized_pnl": unrealized_pnl,
-            "leverage": leverage,
-            "is_active": True,
-            "is_paper": False,
-            "updated_at": datetime.now(timezone.utc),
-        }
-
-        stmt = pg_insert(Position).values(row)
-        stmt = stmt.on_conflict_do_update(
-            constraint="positions_account_id_symbol_key" if False else None,
-            index_elements=["account_id", "symbol"],
-            set_={
-                "side": stmt.excluded.side,
-                "quantity": stmt.excluded.quantity,
-                "entry_price": stmt.excluded.entry_price,
-                "mark_price": stmt.excluded.mark_price,
-                "unrealized_pnl": stmt.excluded.unrealized_pnl,
-                "leverage": stmt.excluded.leverage,
-                "is_active": True,
-                "updated_at": stmt.excluded.updated_at,
-            },
+        # Clear old positions for this account
+        # We'll upsert instead of delete-all to avoid flicker
+        existing_result = await db.execute(
+            select(Position).where(Position.account_id == account_id)
         )
-        try:
-            await db.execute(stmt)
-        except Exception:
-            # Fallback: update existing
-            await db.execute(
-                update(Position)
-                .where(and_(Position.account_id == account_id, Position.symbol == symbol))
-                .values(**{k: v for k, v in row.items() if k != "account_id"})
-            )
+        existing_positions = {p.symbol: p for p in existing_result.scalars().all()}
+        synced_symbols = set()
 
-        synced.append(row)
+        for pos_data in exchange_positions:
+            symbol = pos_data.symbol
+            if not symbol:
+                continue
 
-    await db.flush()
-    logger.info("Synced %d positions for account %s", len(synced), account_id)
-    return synced
+            quantity = float(pos_data.quantity)
+            if quantity == 0:
+                # Remove zero-quantity position
+                if symbol in existing_positions:
+                    await db.delete(existing_positions[symbol])
+                continue
+
+            synced_symbols.add(symbol)
+            pos_row = {
+                "account_id": account_id,
+                "symbol": symbol,
+                "side": pos_data.side,
+                "quantity": quantity,
+                "entry_price": float(pos_data.entry_price),
+                "mark_price": float(pos_data.mark_price) if pos_data.mark_price else None,
+                "unrealized_pnl": float(pos_data.unrealized_pnl) if pos_data.unrealized_pnl else None,
+                "leverage": pos_data.leverage,
+                "is_paper": False,
+                "updated_at": datetime.now(timezone.utc),
+            }
+
+            if symbol in existing_positions:
+                # Update existing
+                existing = existing_positions[symbol]
+                for key, value in pos_row.items():
+                    if key != "account_id":
+                        setattr(existing, key, value)
+            else:
+                # Create new
+                new_pos = Position(**pos_row)
+                db.add(new_pos)
+
+            synced.append(pos_row)
+
+        # Remove positions that no longer exist on exchange
+        for symbol, pos in existing_positions.items():
+            if symbol not in synced_symbols:
+                await db.delete(pos)
+
+        await db.flush()
+        logger.info("Synced %d positions for account %s", len(synced), account_id)
+        return synced
+    finally:
+        await adapter.close()
 
 
 async def sync_balance(
@@ -122,19 +143,32 @@ async def sync_balance(
     if account is None:
         raise ValueError(f"Account not found: {account_id}")
 
-    adapter = get_adapter(account.exchange_slug)
-    if adapter is None:
-        raise ValueError(f"Exchange adapter not found: {account.exchange_slug}")
+    exchange = await db.get(Exchange, account.exchange_id)
+    if not exchange:
+        raise ValueError(f"Exchange not found for account {account_id}")
 
-    balance = await adapter.fetch_balance(account_id=account_id)
+    adapter = await _get_authenticated_adapter(db, account, exchange)
 
-    # Update account balance_json
-    account.balance_json = balance
-    account.updated_at = datetime.now(timezone.utc)
-    await db.flush()
+    try:
+        balance = await adapter.fetch_balance()
 
-    logger.info("Synced balance for account %s", account_id)
-    return balance
+        # Convert Decimal to float for JSON serialization
+        balance_data = {
+            "total": {k: float(v) for k, v in balance.total.items()},
+            "free": {k: float(v) for k, v in balance.free.items()},
+            "used": {k: float(v) for k, v in balance.used.items()},
+            "timestamp": balance.timestamp,
+        }
+
+        # Update account balance_json
+        account.balance_json = balance_data
+        account.updated_at = datetime.now(timezone.utc)
+        await db.flush()
+
+        logger.info("Synced balance for account %s", account_id)
+        return balance_data
+    finally:
+        await adapter.close()
 
 
 async def sync_order_status(
@@ -143,7 +177,7 @@ async def sync_order_status(
 ) -> list[dict]:
     """Sync pending orders' status from exchange.
 
-    Only syncs orders that are in pending/partial state.
+    Only syncs orders that are in pending/submitted/partial state.
     """
     # Find pending orders
     result = await db.execute(
@@ -160,47 +194,61 @@ async def sync_order_status(
     if not pending_orders:
         return []
 
-    adapter = get_adapter(account.exchange_slug)
-    if adapter is None:
-        raise ValueError(f"Exchange adapter not found: {account.exchange_slug}")
+    account = await db.get(Account, account_id)
+    if not account:
+        raise ValueError(f"Account not found: {account_id}")
 
-    synced = []
-    for order in pending_orders:
-        if not order.exchange_order_id:
-            continue
+    exchange = await db.get(Exchange, account.exchange_id)
+    adapter = await _get_authenticated_adapter(db, account, exchange)
 
-        try:
-            order_info = await adapter.fetch_order(
-                order_id=order.exchange_order_id,
-                symbol=order.symbol,
-                account_id=account_id,
-            )
-        except Exception as e:
-            logger.warning("Failed to fetch order %s: %s", order.exchange_order_id, e)
-            continue
+    try:
+        synced = []
+        for order in pending_orders:
+            if not order.exchange_order_id:
+                continue
 
-        # Update order status
-        new_status = order_info.get("status", order.status)
-        filled_qty = Decimal(str(order_info.get("filled", order.filled_quantity or 0)))
-        avg_price = Decimal(str(order_info.get("average", order.avg_fill_price or 0)))
-        fee = Decimal(str(order_info.get("fee", 0)))
+            try:
+                order_info = await adapter.fetch_order(
+                    order_id=order.exchange_order_id,
+                    symbol=order.symbol,
+                )
+            except Exception as e:
+                logger.warning("Failed to fetch order %s: %s", order.exchange_order_id, e)
+                continue
 
-        order.status = new_status
-        order.filled_quantity = filled_qty
-        order.avg_fill_price = avg_price
-        order.fee = fee
-        order.updated_at = datetime.now(timezone.utc)
+            # Map ccxt status to internal
+            ccxt_status = order_info.get("status", "")
+            status_map = {
+                "open": "submitted",
+                "closed": "filled",
+                "canceled": "canceled",
+                "cancelled": "canceled",
+                "rejected": "rejected",
+                "expired": "canceled",
+            }
+            new_status = status_map.get(ccxt_status, order.status)
 
-        if new_status in ("filled", "canceled", "rejected", "expired"):
-            order.completed_at = datetime.now(timezone.utc)
+            # Only allow valid transitions
+            from app.execution import can_transition
+            if can_transition(order.status, new_status):
+                order.status = new_status
 
-        synced.append({
-            "order_id": str(order.id),
-            "exchange_order_id": order.exchange_order_id,
-            "status": new_status,
-            "filled_quantity": str(filled_qty),
-        })
+            order.filled_quantity = float(order_info.get("filled", order.filled_quantity or 0))
+            order.avg_fill_price = float(order_info.get("average", order.avg_fill_price or 0))
+            fee_info = order_info.get("fee", {})
+            if isinstance(fee_info, dict):
+                order.fee = float(fee_info.get("cost", order.fee or 0))
+            order.updated_at = datetime.now(timezone.utc)
 
-    await db.flush()
-    logger.info("Synced %d orders for account %s", len(synced), account_id)
-    return synced
+            synced.append({
+                "order_id": str(order.id),
+                "exchange_order_id": order.exchange_order_id,
+                "status": new_status,
+                "filled_quantity": order.filled_quantity,
+            })
+
+        await db.flush()
+        logger.info("Synced %d orders for account %s", len(synced), account_id)
+        return synced
+    finally:
+        await adapter.close()

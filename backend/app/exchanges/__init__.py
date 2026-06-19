@@ -26,20 +26,36 @@ def register_adapter(slug: str):
 
 def get_adapter(slug: str) -> ExchangeAdapter | None:
     """Instantiate an adapter for *slug* (no credentials)."""
+    # Ensure adapters are imported (triggers registration)
+    _ensure_adapters_loaded()
     cls = _REGISTRY.get(slug)
     return cls() if cls else None
 
 
 def list_adapters() -> list[str]:
     """Return registered adapter slugs."""
+    _ensure_adapters_loaded()
     return list(_REGISTRY.keys())
 
 
 def get_adapter_with_creds(slug: str, api_key: str, api_secret: str,
                            *, testnet: bool = True) -> ExchangeAdapter | None:
     """Instantiate an adapter with credentials."""
+    _ensure_adapters_loaded()
     cls = _REGISTRY.get(slug)
     return cls(api_key=api_key, api_secret=api_secret, testnet=testnet) if cls else None
+
+
+_ADAPTERS_LOADED = False
+
+
+def _ensure_adapters_loaded() -> None:
+    """Import adapter modules to trigger @register_adapter decorators."""
+    global _ADAPTERS_LOADED
+    if _ADAPTERS_LOADED:
+        return
+    _ADAPTERS_LOADED = True
+    from . import gate as _gate  # noqa: F401
 
 
 @dataclass

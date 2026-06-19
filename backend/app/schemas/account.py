@@ -21,6 +21,7 @@ class AccountOut(BaseModel):
     mode: str
     is_active: bool
     balance_json: dict | None = None
+    api_key_mask: str | None = None
     created_at: datetime
     updated_at: datetime | None = None
     exchange_name: str | None = None

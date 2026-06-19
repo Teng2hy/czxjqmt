@@ -27,8 +27,15 @@ export default function DashboardPage() {
   const loadHealth = useCallback(async () => {
     setHealthLoading(true);
     try {
-      const res = await get<{ data: Record<string, boolean> }>('/api/monitoring/health');
-      if (res.success && res.data) setHealth(res.data.data ?? null);
+      const res = await get<{ status: string; checks: Record<string, { status: string }> }>('/monitoring/health');
+      if (res.success && res.data?.checks) {
+        // Convert check statuses to booleans
+        const healthMap: Record<string, boolean> = {};
+        for (const [key, val] of Object.entries(res.data.checks)) {
+          healthMap[key] = val.status === 'healthy';
+        }
+        setHealth(healthMap);
+      }
     } catch { /* health check optional */ }
     setHealthLoading(false);
   }, []);
@@ -39,7 +46,7 @@ export default function DashboardPage() {
   const loadStats = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await get<DashboardStats>('/api/dashboard');
+      const res = await get<DashboardStats>('/dashboard');
       if (res.success && res.data) setStats(res.data);
     } catch (err) {
       console.error('Failed to load dashboard:', err);
@@ -83,7 +90,7 @@ export default function DashboardPage() {
                 title={<span style={{ color: '#8c8c8c' }}>活跃策略</span>}
                 value={stats?.active_strategies ?? 0}
                 prefix={<ThunderboltOutlined style={{ color: '#1677ff' }} />}
-                valueStyle={{ color: '#e0e0e0' }}
+                styles={{ content: { color: '#e0e0e0' } }}
               />
             </Card>
           </Col>
@@ -93,7 +100,7 @@ export default function DashboardPage() {
                 title={<span style={{ color: '#8c8c8c' }}>持仓数</span>}
                 value={stats?.open_positions ?? 0}
                 prefix={<PieChartOutlined style={{ color: '#1677ff' }} />}
-                valueStyle={{ color: '#e0e0e0' }}
+                styles={{ content: { color: '#e0e0e0' } }}
               />
             </Card>
           </Col>
@@ -104,7 +111,7 @@ export default function DashboardPage() {
                 value={stats?.total_pnl ?? 0}
                 precision={2}
                 prefix={stats && stats.total_pnl >= 0 ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
-                valueStyle={{ color: valueColor(stats?.total_pnl ?? 0) }}
+                styles={{ content: { color: valueColor(stats?.total_pnl ?? 0) } }}
               />
             </Card>
           </Col>
@@ -114,7 +121,7 @@ export default function DashboardPage() {
                 title={<span style={{ color: '#8c8c8c' }}>今日订单</span>}
                 value={stats?.today_orders ?? 0}
                 prefix={<OrderedListOutlined style={{ color: '#1677ff' }} />}
-                valueStyle={{ color: '#e0e0e0' }}
+                styles={{ content: { color: '#e0e0e0' } }}
               />
             </Card>
           </Col>
@@ -124,7 +131,7 @@ export default function DashboardPage() {
                 title={<span style={{ color: '#8c8c8c' }}>风控告警</span>}
                 value={stats?.risk_alerts ?? 0}
                 prefix={<SafetyCertificateOutlined style={{ color: '#faad14' }} />}
-                valueStyle={{ color: stats && stats.risk_alerts > 0 ? '#faad14' : '#e0e0e0' }}
+                styles={{ content: { color: stats && stats.risk_alerts > 0 ? '#faad14' : '#e0e0e0' } }}
               />
             </Card>
           </Col>
@@ -135,7 +142,7 @@ export default function DashboardPage() {
                 value={stats?.paper_pnl ?? 0}
                 precision={2}
                 prefix={<ExperimentOutlined style={{ color: '#1677ff' }} />}
-                valueStyle={{ color: valueColor(stats?.paper_pnl ?? 0) }}
+                styles={{ content: { color: valueColor(stats?.paper_pnl ?? 0) } }}
               />
             </Card>
           </Col>

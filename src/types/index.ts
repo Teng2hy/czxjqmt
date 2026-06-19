@@ -152,7 +152,7 @@ export interface OrderIntent {
 }
 
 // --- 订单 ---
-export type OrderStatus = 'created' | 'submitted' | 'partial' | 'filled' | 'cancelled' | 'failed';
+export type OrderStatus = 'pending' | 'submitted' | 'partial' | 'filled' | 'canceled' | 'rejected' | 'error';
 
 export interface Order {
   id: string;
@@ -279,7 +279,7 @@ export interface AuditLog {
   actor: string | null;
   resource_type: string | null;
   resource_id: string | null;
-  detail_json: Record<string, unknown> | null;
+  detail: Record<string, unknown> | null;
   ip_address: string | null;
   created_at: string;
 }

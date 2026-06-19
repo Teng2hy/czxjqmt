@@ -15,40 +15,56 @@
 2. **所有交易必须经过风控** — `evaluate_risk()` 在订单提交前强制校验
 3. **实盘默认关闭** — Account mode 默认 testnet，需显式开启 live
 4. **API Key 加密存储** — AES-256-GCM，不明文显示，只展示掩码
+5. **订单全生命周期审计** — 每个状态变更均记录 AuditLog
 
 ## 目录结构
 
 ```
 ├── backend/                     # Python FastAPI 后端
 │   ├── app/
-│   │   ├── api/                 # API 路由 (13个端点)
+│   │   ├── api/                 # API 路由 (16个端点组)
 │   │   ├── core/                # 配置、安全、加密
 │   │   ├── db/                  # 数据库连接
-│   │   ├── models/              # SQLAlchemy ORM 模型 (13张表)
+│   │   ├── models/              # SQLAlchemy ORM 模型 (14张表)
 │   │   ├── schemas/             # Pydantic v2 请求/响应模型
-│   │   ├── exchanges/           # 交易所适配器 (ccxt)
+│   │   ├── exchanges/           # 交易所适配器 (ccxt + Gate.io)
 │   │   ├── strategies/          # 策略引擎与模板
 │   │   ├── risk/                # 风控引擎 (5层)
-│   │   ├── execution/           # 执行引擎
+│   │   ├── execution/           # 订单状态机
 │   │   ├── backtest/            # 回测引擎
 │   │   ├── paper/               # 模拟盘 PaperBroker
-│   │   ├── workers/             # Celery Worker
-│   │   └── services/            # 业务逻辑
-│   ├── alembic/                 # 数据库迁移
+│   │   ├── workers/             # Celery Worker + APScheduler
+│   │   └── services/            # 业务逻辑层
+│   │       ├── audit.py         # 审计日志服务
+│   │       ├── execution.py     # 执行引擎 (OrderIntent→风控→精度→下单)
+│   │       ├── market.py        # K线下载/行情采集
+│   │       ├── monitoring.py    # 健康检查 + CircuitBreaker
+│   │       ├── position.py      # 持仓/余额同步
+│   │       ├── precision.py     # 精度校验与修正
+│   │       ├── sse_market.py    # SSE实时行情推送
+│   │       ├── strategy.py      # 策略版本管理
+│   │       └── symbol.py        # 交易对格式映射
 │   ├── main.py                  # FastAPI 入口
 │   └── requirements.txt
 ├── src/                         # Next.js 前端
 │   ├── app/
 │   │   ├── (dashboard)/         # 带侧边栏布局页面
-│   │   │   └── dashboard/       # 9个子页面
+│   │   │   └── dashboard/       # 10个子页面
+│   │   │       ├── page.tsx     # 控制台
+│   │   │       ├── market/      # 行情图表 (K线+实时行情)
+│   │   │       ├── orders/      # 订单管理 (下单/撤单/同步)
+│   │   │       ├── settings/    # 系统设置 (API Key管理)
+│   │   │       └── ...          # 其余7个子页面
 │   │   └── layout.tsx
 │   ├── components/              # UI 组件
+│   ├── lib/api-client.ts        # 统一API客户端
+│   ├── types/index.ts           # 全局类型定义
 │   └── server.ts               # 自定义服务器 (含API代理)
 ├── scripts/                     # 启动/构建脚本
 └── .coze                        # 项目配置
 ```
 
-## 数据库表清单（13张表）
+## 数据库表清单（14张表）
 
 | 表名 | 用途 | 模型文件 |
 |------|------|----------|
@@ -65,6 +81,58 @@
 | risk_events | 风控事件 | models/risk.py |
 | backtest_results | 回测结果 | models/backtest.py |
 | audit_logs | 审计日志 | models/audit.py |
+| instrument_rules | 交易对精度规则 | models/instrument.py |
+
+## API 端点清单
+
+| 路径 | 方法 | 功能 |
+|------|------|------|
+| /api/dashboard | GET | 控制台统计 |
+| /api/exchanges | GET/POST | 交易所列表/创建 |
+| /api/accounts | GET/POST | 账户列表/创建(含API Key加密) |
+| /api/accounts/{id} | DELETE | 删除账户 |
+| /api/accounts/{id}/keys | GET | 查看API Key掩码 |
+| /api/strategies | GET/POST | 策略列表/创建 |
+| /api/strategies/templates | GET | 策略模板列表 |
+| /api/strategies/{id}/versions | GET/POST | 策略版本列表/创建 |
+| /api/orders | GET/POST | 订单列表/提交(含完整执行链路) |
+| /api/orders/intent | POST | 创建订单意图 |
+| /api/orders/{id}/cancel | DELETE | 取消订单 |
+| /api/orders/{id}/sync | POST | 同步订单状态 |
+| /api/orders/sync-all | POST | 批量同步订单 |
+| /api/orders/ticker | GET | 获取缓存行情 |
+| /api/orders/ticker-stream | GET(SSE) | 实时行情SSE流 |
+| /api/positions | GET | 持仓列表 |
+| /api/positions/sync | POST | 同步持仓 |
+| /api/positions/balance-sync | POST | 同步余额 |
+| /api/risk/rules | GET/POST | 风控规则 |
+| /api/risk/events | GET | 风控事件 |
+| /api/backtest | GET/POST | 回测结果/运行 |
+| /api/paper | GET | 模拟盘状态 |
+| /api/paper/orders | POST | 模拟盘下单 |
+| /api/paper/reset | POST | 重置模拟盘 |
+| /api/logs | GET | 审计日志(分页) |
+| /api/logs/order/{id} | GET | 订单审计轨迹 |
+| /api/market/klines | GET | K线数据查询 |
+| /api/market/klines/fetch | POST | K线下载任务 |
+| /api/market/ticker | GET | 实时行情 |
+| /api/market/exchange-info | GET | 交易所信息 |
+| /api/instruments/rules | GET/POST | 交易对规则 |
+| /api/instruments/rules/sync | POST | 同步交易对规则 |
+| /api/monitoring/health | GET | 健康检查 |
+
+## 订单执行流程
+
+```
+策略信号 → OrderIntent → 风控评估(5层) → 精度修正 → 交易所下单 → 状态同步 → 持仓更新
+                                                    ↓
+                                               AuditLog记录
+```
+
+- `ExecutionService.submit_order()` 编排完整链路
+- 风控拒绝的订单仍创建 Order 记录(status=rejected)
+- 精度修正失败时降级使用原始参数
+- 模拟盘订单直接由 PaperBroker 处理
 
 ## 构建和测试命令
 
@@ -83,15 +151,30 @@
 - Pydantic v2 model_validate/model_dump
 - snake_case 全局
 - async/await 异步数据库操作
-- API 路由必须处理 {data, error}
+- API 路由必须返回 ApiResponse(data=..., error=...)
+- 交易所适配器通过 `@register_adapter("slug")` 装饰器注册
 
 ### 前端 (TypeScript)
 - 严格 TypeScript，禁止隐式 any
 - 统一使用 'use client' + Ant Design
+- Ant Design 5: `valueStyle` 已废弃，使用 `styles={{ content: {...} }}`
 - 状态管理使用 useState + fetch
-- API 调用统一通过 /api/* 前缀（服务器代理到 FastAPI:8000）
+- API 调用统一通过 `/api/*` 前缀（服务器代理到 FastAPI:8000）
+- 使用 `src/lib/api-client.ts` 统一 API 客户端
 
 ## API 代理
 
 前端 `server.ts` 将 `/api/*` 请求代理到 `http://127.0.0.1:{API_PORT}` (默认8000)
 Next.js rewrites 作为备用代理方案
+
+## 交易所适配器
+
+- Gate.io: `backend/app/exchanges/gate.py` — 支持 Spot + USDT永续 + TestNet
+- 适配器自动注册：首次调用 `get_adapter()` 或 `get_adapter_with_creds()` 时加载
+- TestNet 模式：Account.mode == "testnet" 时使用 Gate TestNet URL
+
+## 审计日志
+
+- 所有订单生命周期事件自动记录 (order.intent/order.submitted/order.filled/order.cancelled等)
+- AuditService.log_order_event() 便捷方法
+- 审计日志查询支持按 resource_type/action_prefix/actor 过滤

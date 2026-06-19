@@ -173,3 +173,50 @@ export async function getSystemHealth() {
 export async function getComponentStatus() {
   return get('/monitoring/status');
 }
+
+// ============================================================
+// 订单执行 API
+// ============================================================
+
+export async function submitOrder(params: {
+  account_id: string;
+  symbol: string;
+  side: 'buy' | 'sell';
+  order_type: 'market' | 'limit';
+  quantity: number;
+  price?: number;
+  is_paper?: boolean;
+  market_type?: string;
+  leverage?: number;
+  strategy_id?: string;
+}) {
+  return post('/orders', params);
+}
+
+export async function cancelOrder(orderId: string) {
+  return del(`/orders/${orderId}/cancel`);
+}
+
+export async function syncOrder(orderId: string) {
+  return post(`/orders/${orderId}/sync`);
+}
+
+export async function syncAllOrders(accountId: string) {
+  return post(`/orders/sync-all?account_id=${accountId}`);
+}
+
+// ============================================================
+// 持仓同步 API
+// ============================================================
+
+export async function syncPositions(accountId: string) {
+  return post(`/positions/sync?account_id=${accountId}`);
+}
+
+export async function syncBalance(accountId: string) {
+  return post(`/positions/balance-sync?account_id=${accountId}`);
+}
+
+export async function syncOrderStatus(accountId: string) {
+  return post(`/positions/order-sync?account_id=${accountId}`);
+}
