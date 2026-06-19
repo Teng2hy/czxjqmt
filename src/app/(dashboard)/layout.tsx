@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ConfigProvider, theme, Layout, Menu } from 'antd';
 import {
   DashboardOutlined,
@@ -43,6 +43,9 @@ export default function DashboardLayout({
   const [collapsed, setCollapsed] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => { setMounted(true); }, []);
 
   return (
     <ConfigProvider
@@ -96,7 +99,7 @@ export default function DashboardLayout({
           <Menu
             theme="dark"
             mode="inline"
-            selectedKeys={[pathname]}
+            selectedKeys={mounted ? [pathname] : []}
             items={menuItems}
             onClick={({ key }) => router.push(key)}
             style={{ border: 'none', marginTop: 8 }}
