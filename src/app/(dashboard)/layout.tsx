@@ -236,7 +236,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
             header: { background: siderBg, color: textColor, borderBottomColor: borderColor },
             body: { padding: 0, background: isDark ? '#061020' : '#f5f5f5' },
           }}
-          width={240}
+          size="default"
         >
           <Menu
             theme={isDark ? 'dark' : 'light'}

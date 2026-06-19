@@ -348,7 +348,7 @@ export default function BacktestPage() {
         title="回测详情"
         open={detailOpen}
         onClose={() => setDetailOpen(false)}
-        width={720}
+        size="large"
       >
         {detailLoading ? (
           <div style={{ textAlign: 'center', padding: 40 }}><Spin /></div>
