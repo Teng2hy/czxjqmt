@@ -107,8 +107,8 @@ export default function TradingPage() {
       const posJson = await posRes.json();
       const tickerJson = await tickerRes.json();
 
-      if (ordersJson.success) setOrders(ordersJson.data || []);
-      if (posJson.success) setPositions(posJson.data || []);
+      if (ordersJson.success) setOrders(Array.isArray(ordersJson.data) ? ordersJson.data : []);
+      if (posJson.success) setPositions(Array.isArray(posJson.data) ? posJson.data : []);
       if (tickerJson.success && tickerJson.data) setTickers(tickerJson.data);
     } catch (e) {
       console.error('Failed to fetch trading data', e);

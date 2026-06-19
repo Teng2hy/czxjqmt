@@ -138,7 +138,7 @@ export default function StrategyEditorPage() {
       setName(res.data.name);
       setStrategyType(res.data.type);
       setParamsJson(JSON.stringify(res.data.params_json || {}, null, 2));
-      setVersions(res.data.versions || []);
+      setVersions(Array.isArray(res.data.versions) ? res.data.versions : []);
       setValidationResult(null);
       setSandboxResult(null);
     }

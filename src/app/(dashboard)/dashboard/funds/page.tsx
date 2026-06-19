@@ -95,7 +95,8 @@ export default function FundsPage() {
         if (json.success && json.data) {
           // For each account, fetch overview
           const overviews: AccountOverview[] = [];
-          for (const acc of json.data.slice(0, 5)) {
+          const accList = Array.isArray(json.data) ? json.data : [];
+          for (const acc of accList.slice(0, 5)) {
             try {
               const ovRes = await fetch(`/api/fund/overview/${acc.id}`);
               const ovJson = await ovRes.json();
@@ -124,7 +125,7 @@ export default function FundsPage() {
       const res = await fetch(`/api/fund/flow?${params}`);
       const json = await res.json();
       if (json.success && json.data) {
-        setFundFlows(json.data.data || []);
+        setFundFlows(Array.isArray(json.data.data) ? json.data.data : []);
         setFlowTotal(json.data.total || 0);
       }
     } catch (e) {
@@ -138,7 +139,7 @@ export default function FundsPage() {
     try {
       const res = await fetch(`/api/fund/positions/${selectedAccount}`);
       const json = await res.json();
-      if (json.success) setPositions(json.data || []);
+      if (json.success) setPositions(Array.isArray(json.data) ? json.data : []);
     } catch (e) {
       console.error('Failed to fetch positions', e);
     }
@@ -152,7 +153,7 @@ export default function FundsPage() {
     try {
       const res = await fetch(`/api/live/checklist/${selectedAccount}`);
       const json = await res.json();
-      if (json.success && json.data) setLiveChecklist(json.data.checks || []);
+      if (json.success && json.data) setLiveChecklist(Array.isArray(json.data.checks) ? json.data.checks : []);
     } catch (e) {
       console.error('Failed to fetch live checklist', e);
     }

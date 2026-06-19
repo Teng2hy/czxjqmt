@@ -62,9 +62,9 @@ export default function ArbitragePage() {
         api.get('/api/arbitrage/comparisons'),
         api.get('/api/arbitrage/alerts'),
       ]);
-      if (oppRes.success) setOpportunities(oppRes.data || []);
-      if (cmpRes.success) setComparisons(cmpRes.data || []);
-      if (alertRes.success) setAlerts(alertRes.data || []);
+      if (oppRes.success) setOpportunities(Array.isArray(oppRes.data) ? oppRes.data : []);
+      if (cmpRes.success) setComparisons(Array.isArray(cmpRes.data) ? cmpRes.data : []);
+      if (alertRes.success) setAlerts(Array.isArray(alertRes.data) ? alertRes.data : []);
     } catch { /* ignore */ }
     setLoading(false);
   }, []);

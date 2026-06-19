@@ -88,9 +88,9 @@ export default function CopyTradePage() {
         api.get('/api/copy-trade/followers'),
         api.get('/api/copy-trade/logs?limit=50'),
       ]);
-      if (srcRes.success) setSources(srcRes.data || []);
-      if (folRes.success) setFollowers(folRes.data || []);
-      if (logRes.success) setLogs(logRes.data || []);
+      if (srcRes.success) setSources(Array.isArray(srcRes.data) ? srcRes.data : []);
+      if (folRes.success) setFollowers(Array.isArray(folRes.data) ? folRes.data : []);
+      if (logRes.success) setLogs(Array.isArray(logRes.data) ? logRes.data : []);
     } catch { /* ignore */ }
     setLoading(false);
   }, []);
