@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Card, Button, Space, Input, Select, message, Tabs, Drawer, List, Tag, Modal, Form, Tooltip, Spin, Empty, Descriptions } from 'antd';
+import { Card, Button, Space, Input, Select, message, Tabs, Drawer, Tag, Modal, Form, Tooltip, Spin, Empty, Descriptions } from 'antd';
 import { SaveOutlined, PlayCircleOutlined, CheckCircleOutlined, PlusOutlined, HistoryOutlined, FolderOutlined, CodeOutlined, SettingOutlined, ReloadOutlined } from '@ant-design/icons';
 import dynamic from 'next/dynamic';
 import type { Strategy, StrategyType } from '@/types';
@@ -279,31 +279,30 @@ export default function StrategyEditorPage() {
           <div style={{ padding: '4px 12px', color: '#8c8c8c', fontSize: 12, marginBottom: 4 }}>
             <FolderOutlined /> 策略列表
           </div>
-          <List
-            size="small"
-            loading={loading}
-            dataSource={strategies}
-            renderItem={(s) => (
-              <List.Item
-                style={{
-                  padding: '6px 12px',
-                  cursor: 'pointer',
-                  background: currentId === s.id ? 'rgba(22,119,255,0.15)' : 'transparent',
-                  borderLeft: currentId === s.id ? '2px solid #1677ff' : '2px solid transparent',
-                }}
-                onClick={() => loadStrategy(s.id)}
-              >
-                <div style={{ overflow: 'hidden' }}>
-                  <div style={{ color: currentId === s.id ? '#1677ff' : '#e0e0e0', fontSize: 13, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{s.name}</div>
-                  <div style={{ color: '#8c8c8c', fontSize: 11 }}>
-                    <Tag color="blue" style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>{TEMPLATE_MAP[s.type as StrategyType] || s.type}</Tag>
-                    v{s.version}
-                  </div>
+          {loading && <div style={{ textAlign: 'center', padding: 12 }}><Spin size="small" /></div>}
+          {strategies.length === 0 && !loading && (
+            <Empty description="暂无策略" image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ padding: '20px 0' }} />
+          )}
+          {strategies.map((s) => (
+            <div
+              key={s.id}
+              style={{
+                padding: '6px 12px',
+                cursor: 'pointer',
+                background: currentId === s.id ? 'rgba(22,119,255,0.15)' : 'transparent',
+                borderLeft: currentId === s.id ? '2px solid #1677ff' : '2px solid transparent',
+              }}
+              onClick={() => loadStrategy(s.id)}
+            >
+              <div style={{ overflow: 'hidden' }}>
+                <div style={{ color: currentId === s.id ? '#1677ff' : '#e0e0e0', fontSize: 13, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{s.name}</div>
+                <div style={{ color: '#8c8c8c', fontSize: 11 }}>
+                  <Tag color="blue" style={{ fontSize: 10, lineHeight: '16px', padding: '0 4px' }}>{TEMPLATE_MAP[s.type as StrategyType] || s.type}</Tag>
+                  v{s.version}
                 </div>
-              </List.Item>
-            )}
-            locale={{ emptyText: <Empty description="暂无策略" image={Empty.PRESENTED_IMAGE_SIMPLE} /> }}
-          />
+              </div>
+            </div>
+          ))}
         </Card>
 
         {/* Editor area */}
@@ -420,22 +419,22 @@ export default function StrategyEditorPage() {
         onClose={() => setVersionDrawerOpen(false)}
         styles={{ body: { background: '#0d1b2a' }, header: { background: '#0d1b2a', borderBottom: '1px solid rgba(255,255,255,0.08)' } }}
       >
-        <List
-          dataSource={versions}
-          renderItem={(v) => (
-            <List.Item
-              style={{ padding: '8px 0', cursor: 'pointer' }}
-              actions={[<Button key="load" size="small" type="link" onClick={() => loadVersion(v.id)}>加载</Button>]}
+        <div>
+          {versions.length === 0 && <div style={{ color: '#8c8c8c', textAlign: 'center', padding: 20 }}>暂无版本</div>}
+          {versions.map((v) => (
+            <div
+              key={v.id}
+              style={{ padding: '8px 0', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
             >
               <div>
                 <div style={{ color: '#e0e0e0' }}>v{v.version}</div>
                 <div style={{ color: '#8c8c8c', fontSize: 12 }}>{v.change_note || '无说明'}</div>
                 <div style={{ color: '#666', fontSize: 11 }}>{v.created_at ? new Date(v.created_at).toLocaleString('zh-CN') : ''}</div>
               </div>
-            </List.Item>
-          )}
-          locale={{ emptyText: '暂无版本' }}
-        />
+              <Button size="small" type="link" onClick={() => loadVersion(v.id)}>加载</Button>
+            </div>
+          ))}
+        </div>
       </Drawer>
 
       {/* New strategy modal */}

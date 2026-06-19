@@ -5,7 +5,6 @@ import {
   Card,
   Input,
   Tag,
-  List,
   Typography,
   Breadcrumb,
   Space,
@@ -232,26 +231,22 @@ export default function DocsCenterPage() {
           </Button>
           <Text style={{ color: textColor, fontSize: 16 }}>搜索结果: &quot;{searchQuery}&quot;</Text>
         </div>
-        <List
-          dataSource={searchResults}
-          loading={searchLoading}
-          renderItem={(item: DocArticle) => (
-            <List.Item
+        <div style={{ background: cardBg, borderRadius: 6, border: `1px solid ${borderColor}`, overflow: 'hidden' }}>
+          {searchLoading && <div style={{ textAlign: 'center', padding: 24 }}>加载中...</div>}
+          {searchResults.map((item: DocArticle) => (
+            <div
+              key={item.id}
               onClick={() => fetchArticle(item.id)}
               style={{ cursor: 'pointer', padding: '12px 16px', borderBottom: `1px solid ${borderColor}` }}
             >
-              <List.Item.Meta
-                title={<Text style={{ color: textColor }}>{item.title}</Text>}
-                description={
-                  <div>
-                    <Tag style={{ borderRadius: 12, background: activeBg, borderColor: isDark ? '#1a3a5c' : '#91caff', color: textColor }}>{item.category_name}</Tag>
-                    <div style={{ color: subTextColor, fontSize: 13, marginTop: 4 }}>{item.snippet}</div>
-                  </div>
-                }
-              />
-            </List.Item>
-          )}
-        />
+              <div style={{ color: textColor, fontWeight: 500, marginBottom: 4 }}>{item.title}</div>
+              <div>
+                <Tag style={{ borderRadius: 12, background: activeBg, borderColor: isDark ? '#1a3a5c' : '#91caff', color: textColor }}>{item.category_name}</Tag>
+                <div style={{ color: subTextColor, fontSize: 13, marginTop: 4 }}>{item.snippet}</div>
+              </div>
+            </div>
+          ))}
+        </div>
         {searchResults.length === 0 && !searchLoading && (
           <Empty description={`未找到与"${searchQuery}"相关的文档`} style={{ marginTop: 40 }} />
         )}
@@ -271,28 +266,26 @@ export default function DocsCenterPage() {
           <Text style={{ color: textColor, fontSize: 16 }}>{cat?.name || '文章列表'}</Text>
         </div>
         <Card styles={{ header: { display: 'none' }, body: { background: cardBg } }} style={{ borderColor }}>
-          <List
-            loading={loading}
-            dataSource={articles}
-            renderItem={(item: DocArticle) => (
-              <List.Item
-                onClick={() => fetchArticle(item.id)}
-                style={{ cursor: 'pointer', padding: '16px', borderBottom: `1px solid ${borderColor}` }}
-              >
-                <List.Item.Meta
-                  avatar={<FileTextOutlined style={{ fontSize: 20, color: '#1677ff', marginTop: 4 }} />}
-                  title={<Text style={{ color: textColor, fontSize: 15 }}>{item.title}</Text>}
-                  description={
-                    <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                      {item.tags?.map((tag: string) => (
-                        <Tag key={tag} style={{ borderRadius: 12, fontSize: 11 }}>{tag}</Tag>
-                      ))}
-                    </div>
-                  }
-                />
-              </List.Item>
-            )}
-          />
+          {loading && <div style={{ textAlign: 'center', padding: 24 }}>加载中...</div>}
+          {articles.map((item: DocArticle) => (
+            <div
+              key={item.id}
+              onClick={() => fetchArticle(item.id)}
+              style={{ cursor: 'pointer', padding: '16px', borderBottom: `1px solid ${borderColor}` }}
+            >
+              <div style={{ display: 'flex', gap: 8 }}>
+                <FileTextOutlined style={{ fontSize: 20, color: '#1677ff', marginTop: 4, flexShrink: 0 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ color: textColor, fontSize: 15, fontWeight: 500 }}>{item.title}</div>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                    {item.tags?.map((tag: string) => (
+                      <Tag key={tag} style={{ borderRadius: 12, fontSize: 11 }}>{tag}</Tag>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
         </Card>
       </PageWrapper>
     );
