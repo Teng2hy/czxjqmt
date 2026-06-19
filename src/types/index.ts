@@ -850,3 +850,59 @@ export interface DCAConfig {
   smart_dca: boolean;
   low_valuation_multiplier: number;
 }
+
+// --- AI助手 ---
+export interface AIChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp?: number;
+}
+
+export interface AIChatRequest {
+  message: string;
+  history?: AIChatMessage[];
+  context_data?: Record<string, unknown>;
+}
+
+export interface AIStrategyGenerateRequest {
+  description: string;
+}
+
+export interface AIStrategyOptimizeRequest {
+  code: string;
+  performance_data?: Record<string, unknown>;
+}
+
+// --- 文档中心 ---
+export interface DocCategory {
+  id: string;
+  name: string;
+  icon: string;
+  order: number;
+  article_count: number;
+}
+
+export interface DocArticle {
+  id: string;
+  title: string;
+  category: string;
+  tags: string[];
+  content?: string;
+  category_name?: string;
+  snippet?: string;
+}
+
+// --- 新手引导 ---
+export interface GuideStep {
+  id: string;
+  title: string;
+  description: string;
+  target: string;
+  placement: string;
+  order: number;
+}
+
+export interface ShortcutKey {
+  key: string;
+  description: string;
+}

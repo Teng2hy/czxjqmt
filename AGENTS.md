@@ -65,6 +65,9 @@
 │   │       ├── copy_trade.py    # 信号复制跟随引擎
 │   │       ├── arbitrage.py     # 跨交易所套利基础(价差监控/机会发现)
 │   │       └── open_api.py      # API开放平台(密钥管理/鉴权)
+│   │       ├── ai_assistant.py  # AI策略助手(LLM集成/自然语言生成策略/智能优化/行情分析)
+│   │       ├── docs_center.py   # 文档中心(分类/文章/搜索)
+│   │       └── user_experience.py # 用户体验(新手引导/快捷键)
 │   ├── alembic/                # 数据库迁移
 │   ├── init_db.py              # 数据库初始化脚本
 │   ├── main.py                  # FastAPI 入口 (含默认风控规则初始化)
@@ -221,6 +224,17 @@
 | /api/arbitrage/spread-history | POST | 价差历史查询 |
 | /api/open/keys | GET/POST | API Key列表/创建 |
 | /api/open/keys/{id} | DELETE | 撤销API Key |
+| /api/ai/chat | POST(SSE) | AI对话(SSE流式) |
+| /api/ai/generate-strategy | POST | 自然语言生成策略代码 |
+| /api/ai/optimize-strategy | POST | 策略智能优化建议 |
+| /api/ai/analyze-market | POST | 行情智能分析 |
+| /api/docs/categories | GET | 文档分类列表 |
+| /api/docs/categories/{id}/articles | GET | 分类下文章列表 |
+| /api/docs/articles/{id} | GET | 文章详情 |
+| /api/docs/search | GET | 文档搜索 |
+| /api/ux/guide/steps | GET | 新手引导步骤 |
+| /api/ux/guide/dismiss | POST | 关闭新手引导 |
+| /api/ux/shortcuts | GET | 快捷键列表 |
 
 ## 订单执行流程
 

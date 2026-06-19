@@ -27,6 +27,9 @@ import {
   ShopOutlined,
   CopyOutlined,
   SwapOutlined,
+  RobotOutlined,
+  BookOutlined,
+  QuestionCircleOutlined,
 } from '@ant-design/icons';
 import { usePathname, useRouter } from 'next/navigation';
 import zhCN from 'antd/locale/zh_CN';
@@ -53,6 +56,8 @@ const menuItems = [
   { key: '/dashboard/positions', icon: <PieChartOutlined />, label: '持仓管理' },
   { key: '/dashboard/performance', icon: <FundOutlined />, label: '绩效分析' },
   { key: '/dashboard/risk', icon: <SafetyCertificateOutlined />, label: '风控中心' },
+  { key: '/dashboard/assistant', icon: <RobotOutlined />, label: 'AI助手' },
+  { key: '/dashboard/docs', icon: <BookOutlined />, label: '文档中心' },
   { key: '/dashboard/monitoring', icon: <MonitorOutlined />, label: '系统监控' },
   { key: '/dashboard/logs', icon: <FileTextOutlined />, label: '日志审计' },
   { key: '/dashboard/settings', icon: <SettingOutlined />, label: '系统设置' },
@@ -86,6 +91,8 @@ const pageTitleMap: Record<string, string> = {
   '/dashboard/positions': '持仓管理',
   '/dashboard/performance': '绩效分析',
   '/dashboard/risk': '风控中心',
+  '/dashboard/assistant': 'AI助手',
+  '/dashboard/docs': '文档中心',
   '/dashboard/monitoring': '系统监控',
   '/dashboard/logs': '日志审计',
   '/dashboard/settings': '系统设置',

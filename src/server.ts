@@ -18,7 +18,7 @@ app.prepare().then(() => {
 
       // Proxy /api/* requests to FastAPI backend
       if (parsedUrl.pathname?.startsWith('/api/')) {
-        const targetUrl = `http://127.0.0.1:${apiPort}${parsedUrl.pathname}${parsedUrl.search ? '?' + parsedUrl.search : ''}`;
+        const targetUrl = `http://127.0.0.1:${apiPort}${parsedUrl.pathname}${parsedUrl.search || ''}`;
 
         const proxyReq = await import('http').then(http =>
           new Promise<void>((resolve, reject) => {

@@ -27,6 +27,9 @@ from .notifications_api import router as notifications_router
 from .copy_trade import router as copy_trade_router
 from .arbitrage import router as arbitrage_router
 from .open_api import router as open_api_router
+from .ai_assistant import router as ai_assistant_router
+from .docs_center import router as docs_center_router
+from .user_experience import router as ux_router
 
 api_router = APIRouter(prefix="/api")
 
@@ -54,3 +57,6 @@ api_router.include_router(notifications_router, tags=["notifications"])
 api_router.include_router(copy_trade_router, tags=["copy-trade"])
 api_router.include_router(arbitrage_router, tags=["arbitrage"])
 api_router.include_router(open_api_router, tags=["open-api"])
+api_router.include_router(ai_assistant_router, tags=["ai-assistant"])
+api_router.include_router(docs_center_router, tags=["docs"])
+api_router.include_router(ux_router, tags=["user-experience"])
