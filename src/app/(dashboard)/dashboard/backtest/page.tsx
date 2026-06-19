@@ -25,7 +25,7 @@ export default function BacktestPage() {
     setLoading(true);
     const res = await get<BacktestResult[]>('/backtest');
     if (res.success && res.data) {
-      setResults(res.data);
+      setResults(Array.isArray(res.data) ? res.data : []);
     }
     setLoading(false);
   }, []);

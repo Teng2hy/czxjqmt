@@ -45,7 +45,7 @@ export default function StrategiesPage() {
     setLoading(true);
     const res = await get<Strategy[]>('/strategies');
     if (res.success && res.data) {
-      setStrategies(res.data ?? []);
+      setStrategies(Array.isArray(res.data) ? res.data : []);
     }
     setLoading(false);
   }, []);

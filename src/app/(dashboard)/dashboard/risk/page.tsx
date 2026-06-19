@@ -35,8 +35,8 @@ export default function RiskPage() {
       get<RiskRule[]>('/risk/rules'),
       get<{ data: RiskEvent[] }>('/risk/events'),
     ]);
-    if (rulesRes.success && rulesRes.data) setRules(rulesRes.data);
-    if (eventsRes.success && eventsRes.data) setEvents(eventsRes.data.data || []);
+    if (rulesRes.success && rulesRes.data) setRules(Array.isArray(rulesRes.data) ? rulesRes.data : []);
+    if (eventsRes.success && eventsRes.data) setEvents(Array.isArray(eventsRes.data.data) ? eventsRes.data.data : []);
     setLoading(false);
   }, []);
 

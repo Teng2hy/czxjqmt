@@ -21,7 +21,7 @@ export default function PositionsPage() {
     setLoading(true);
     const res = await get<Position[]>('/positions');
     if (res.success && res.data) {
-      setPositions(res.data);
+      setPositions(Array.isArray(res.data) ? res.data : []);
     }
     setLoading(false);
   }, []);
@@ -29,8 +29,7 @@ export default function PositionsPage() {
   const fetchAccounts = useCallback(async () => {
     const res = await get<Account[]>('/accounts');
     if (res.success && res.data) {
-      setAccounts(res.data);
-    }
+      setAccounts(Array.isArray(res.data) ? res.data : []);    }
   }, []);
 
   useEffect(() => { fetchPositions(); }, [fetchPositions]);

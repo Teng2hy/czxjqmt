@@ -52,8 +52,8 @@ export default function SettingsPage() {
         get<Exchange[]>('/exchanges'),
         get<Account[]>('/accounts'),
       ]);
-      setExchanges(exRes.data ?? []);
-      setAccounts(accRes.data ?? []);
+      setExchanges(Array.isArray(exRes.data) ? exRes.data : []);
+      setAccounts(Array.isArray(accRes.data) ? accRes.data : []);
     } catch {
       message.error('加载数据失败');
     } finally {

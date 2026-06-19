@@ -18,7 +18,7 @@ export default function ExchangesPage() {
     setLoading(true);
     const res = await get<Exchange[]>('/exchanges');
     if (res.success && res.data) {
-      setExchanges(res.data);
+      setExchanges(Array.isArray(res.data) ? res.data : []);
     }
     setLoading(false);
   }, []);

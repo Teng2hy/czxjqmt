@@ -40,7 +40,7 @@ export default function OrdersPage() {
     if (statusFilter) params.set('status', statusFilter);
     const res = await get<PaginatedResponse<Order>>(`/orders?${params.toString()}`);
     if (res.success && res.data) {
-      setOrders(res.data.data);
+      setOrders(Array.isArray(res.data.data) ? res.data.data : []);
       setTotal(res.data.total);
     }
     setLoading(false);
@@ -49,8 +49,7 @@ export default function OrdersPage() {
   const fetchAccounts = useCallback(async () => {
     const res = await get<Account[]>('/accounts');
     if (res.success && res.data) {
-      setAccounts(res.data);
-    }
+      setAccounts(Array.isArray(res.data) ? res.data : []);    }
   }, []);
 
   useEffect(() => { fetchOrders(); }, [fetchOrders]);
