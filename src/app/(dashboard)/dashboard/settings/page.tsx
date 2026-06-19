@@ -233,7 +233,7 @@ export default function SettingsPage() {
         style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.08)', marginBottom: 16 }}
         styles={{ header: { borderColor: 'rgba(255,255,255,0.08)' } }}
       >
-        <Descriptions column={3} labelStyle={{ color: '#8c8c8c' }} contentStyle={{ color: '#e0e0e0' }}>
+        <Descriptions column={3} styles={{ label: { color: '#8c8c8c' }, content: { color: '#e0e0e0' } }}>
           <Descriptions.Item label="数据库">
             <Badge status={healthStatus.database ? 'success' : 'error'} text={healthStatus.database ? '正常' : '异常'} />
           </Descriptions.Item>
@@ -262,7 +262,7 @@ export default function SettingsPage() {
           showIcon
           style={{ marginBottom: 16 }}
         />
-        <Descriptions column={2} labelStyle={{ color: '#8c8c8c' }} contentStyle={{ color: '#e0e0e0' }}>
+        <Descriptions column={2} styles={{ label: { color: '#8c8c8c' }, content: { color: '#e0e0e0' } }}>
           <Descriptions.Item label="账户级-最大日亏损">10,000 USDT</Descriptions.Item>
           <Descriptions.Item label="账户级-最大日订单数">500</Descriptions.Item>
           <Descriptions.Item label="策略级-最大持仓数">10</Descriptions.Item>
@@ -299,7 +299,7 @@ export default function SettingsPage() {
         style={{ background: '#0d1b2a', borderColor: 'rgba(255,255,255,0.08)' }}
         styles={{ header: { borderColor: 'rgba(255,255,255,0.08)' } }}
       >
-        <Descriptions column={1} labelStyle={{ color: '#8c8c8c' }} contentStyle={{ color: '#e0e0e0' }}>
+        <Descriptions column={1} styles={{ label: { color: '#8c8c8c' }, content: { color: '#e0e0e0' } }}>
           <Descriptions.Item label="加密算法">AES-256-GCM</Descriptions.Item>
           <Descriptions.Item label="密钥来源">环境变量 XUANJING_ENCRYPTION_KEY</Descriptions.Item>
           <Descriptions.Item label="当前状态">
