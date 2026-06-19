@@ -10,6 +10,7 @@ from .backtest import BacktestResult
 from .audit import AuditLog
 
 from .instrument import InstrumentRule
+from .copy_trade import SignalSource, SignalFollower, SignalLog, ApiKeyOpen
 
 __all__ = [
     "Base",
@@ -27,4 +28,8 @@ __all__ = [
     "BacktestResult",
     "AuditLog",
     "InstrumentRule",
+    "SignalSource",
+    "SignalFollower",
+    "SignalLog",
+    "ApiKeyOpen",
 ]

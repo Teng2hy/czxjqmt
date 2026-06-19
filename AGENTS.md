@@ -26,16 +26,22 @@
 ```
 ├── backend/                     # Python FastAPI 后端
 │   ├── app/
-│   │   ├── api/                 # API 路由 (20个端点组)
+│   │   ├── api/                 # API 路由 (24个端点组)
 │   │   ├── core/                # 配置、安全、加密、中间件、限流、缓存
 │   │   ├── db/                  # 数据库连接
-│   │   ├── models/              # SQLAlchemy ORM 模型 (14张表)
+│   │   ├── models/              # SQLAlchemy ORM 模型 (17张表)
 │   │   ├── schemas/             # Pydantic v2 请求/响应模型
-│   │   ├── exchanges/           # 交易所适配器 (ccxt + Gate.io)
+│   │   ├── exchanges/           # 交易所适配器 (ccxt + Gate.io + OKX + Bybit)
 │   │   ├── strategies/          # 策略引擎与模板
 │   │   │   ├── __init__.py      # StrategyTemplate基类 + TEMPLATES注册
-│   │   │   └── trend_pullback_vwap_atr.py  # 趋势回踩VWAP ATR策略
-│   │   └── custom_sdk.py         # 自定义策略SDK(BaseStrategy)
+│   │   │   ├── trend_pullback_vwap_atr.py  # 趋势回踩VWAP ATR策略
+│   │   │   ├── grid_strategy.py       # 网格策略
+│   │   │   ├── bollinger_strategy.py  # 布林带策略
+│   │   │   ├── ma_cross_strategy.py   # 均线交叉策略
+│   │   │   ├── martingale_strategy.py # 马丁格尔策略
+│   │   │   ├── dca_strategy.py        # 定投策略
+│   │   │   ├── arbitrage_strategy.py  # 套利策略基础
+│   │   │   └── custom_sdk.py          # 自定义策略SDK(BaseStrategy)
 │   │   ├── risk/                # 风控引擎 (5层)
 │   │   ├── execution/           # 订单状态机
 │   │   ├── backtest/            # 回测引擎
@@ -55,7 +61,10 @@
 │   │       ├── sse_market.py    # SSE实时行情推送
 │   │       ├── strategy.py      # 策略版本管理
 │   │       ├── symbol.py        # 交易对格式映射
-│   │       └── notifications.py # 多通道通知服务(站内/Webhook/邮件)
+│   │       ├── notifications.py # 多通道通知服务(站内/Webhook/邮件)
+│   │       ├── copy_trade.py    # 信号复制跟随引擎
+│   │       ├── arbitrage.py     # 跨交易所套利基础(价差监控/机会发现)
+│   │       └── open_api.py      # API开放平台(密钥管理/鉴权)
 │   ├── alembic/                # 数据库迁移
 │   ├── init_db.py              # 数据库初始化脚本
 │   ├── main.py                  # FastAPI 入口 (含默认风控规则初始化)
@@ -74,6 +83,8 @@
 │   │   │       ├── performance/ # 绩效分析(收益/风险/交易统计/图表)
 │   │   │       ├── editor/      # 策略编辑器(Monaco Editor+文件树+配置)
 │   │   │       ├── strategy-market/ # 策略市场(卡片流+筛选+订阅)
+│   │   │       ├── copy-trade/  # 信号复制跟随(信号源/跟随者/广场)
+│   │   │       ├── arbitrage/   # 跨交易所套利(价差监控/机会发现)
 │   │   │       ├── market/      # 行情图表 (K线+实时行情)
 │   │   │       ├── orders/      # 订单管理 (下单/撤单/同步)
 │   │   │       ├── risk/        # 风控+熔断+实盘防护
@@ -201,6 +212,15 @@
 | /api/notifications/test | POST | 发送测试通知 |
 | /api/backtest/compare | POST | 回测对比 |
 | /api/backtest/walk-forward | POST | Walk Forward分析 |
+| /api/copy-trade/sources | GET/POST | 信号源列表/创建 |
+| /api/copy-trade/sources/{id} | GET/PATCH/DELETE | 信号源详情/更新/删除 |
+| /api/copy-trade/follow | POST | 跟随信号源 |
+| /api/copy-trade/followers/{id} | PATCH/DELETE | 更新/取消跟随 |
+| /api/copy-trade/signals | GET | 信号日志 |
+| /api/arbitrage/opportunities | GET | 套利机会列表 |
+| /api/arbitrage/spread-history | POST | 价差历史查询 |
+| /api/open/keys | GET/POST | API Key列表/创建 |
+| /api/open/keys/{id} | DELETE | 撤销API Key |
 
 ## 订单执行流程
 
@@ -273,10 +293,16 @@
 | rsi | RSI策略 | strategies/__init__.py |
 | ma_cross | 均线交叉 | strategies/__init__.py |
 | trend_pullback_vwap_atr | 趋势回踩VWAP ATR | strategies/trend_pullback_vwap_atr.py |
+| martingale | 马丁格尔策略 | strategies/martingale_strategy.py |
+| dca | 定投策略 | strategies/dca_strategy.py |
+| arbitrage | 套利策略 | strategies/arbitrage_strategy.py |
 
 - 趋势回踩VWAP ATR策略: EMA20/50/200 + VWAP + ATR14 + RSI14 + VolumeMA20
 - 做多条件: 大趋势向上+回踩+放量确认+盈亏比≥1.5
 - 止损: 1.5x ATR, 止盈: 2x ATR
+- 马丁格尔策略: 网格加仓+止盈触发+最大层数限制+风控参数
+- 定投策略: 定期定额+智能估值定投+定投计划管理+收益统计
+- 套利策略: 期现套利+跨交易所价差监控+对冲比例计算
 
 ## 构建和测试命令
 

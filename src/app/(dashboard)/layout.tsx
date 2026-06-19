@@ -25,6 +25,8 @@ import {
   FundOutlined,
   CodeOutlined,
   ShopOutlined,
+  CopyOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
 import { usePathname, useRouter } from 'next/navigation';
 import zhCN from 'antd/locale/zh_CN';
@@ -41,6 +43,8 @@ const menuItems = [
   { key: '/dashboard/strategies', icon: <ThunderboltOutlined />, label: '策略管理' },
   { key: '/dashboard/editor', icon: <CodeOutlined />, label: '策略编辑器' },
   { key: '/dashboard/strategy-market', icon: <ShopOutlined />, label: '策略市场' },
+  { key: '/dashboard/copy-trade', icon: <CopyOutlined />, label: '复制跟随' },
+  { key: '/dashboard/arbitrage', icon: <SwapOutlined />, label: '跨所套利' },
   { key: '/dashboard/trading', icon: <ShoppingCartOutlined />, label: '实盘交易' },
   { key: '/dashboard/backtest', icon: <LineChartOutlined />, label: '回测系统' },
   { key: '/dashboard/paper', icon: <ExperimentOutlined />, label: '模拟盘' },
@@ -72,6 +76,8 @@ const pageTitleMap: Record<string, string> = {
   '/dashboard/strategies': '策略管理',
   '/dashboard/editor': '策略编辑器',
   '/dashboard/strategy-market': '策略市场',
+  '/dashboard/copy-trade': '复制跟随',
+  '/dashboard/arbitrage': '跨所套利',
   '/dashboard/trading': '实盘交易',
   '/dashboard/backtest': '回测系统',
   '/dashboard/paper': '模拟盘',

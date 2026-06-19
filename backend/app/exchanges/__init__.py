@@ -56,6 +56,8 @@ def _ensure_adapters_loaded() -> None:
         return
     _ADAPTERS_LOADED = True
     from . import gate as _gate  # noqa: F401
+    from . import okx as _okx  # noqa: F401
+    from . import bybit as _bybit  # noqa: F401
 
 
 @dataclass

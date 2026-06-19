@@ -26,7 +26,7 @@ from typing import Any, Literal
 # Supported strategy type keys
 StrategyType = Literal[
     "grid", "macd", "bollinger", "rsi", "ma_cross",
-    "trend_pullback_vwap_atr",
+    "trend_pullback_vwap_atr", "martingale", "dca", "arbitrage",
 ]
 
 
@@ -211,6 +211,63 @@ TEMPLATES: dict[str, StrategyTemplate] = {
             {"key": "minRiskReward", "label": "最小盈亏比", "type": "number", "default": 1.5, "required": True},
             {"key": "rsiThreshold", "label": "RSI阈值", "type": "number", "default": 50, "required": True},
             {"key": "positionSize", "label": "仓位比例", "type": "number", "default": 0.1, "required": True},
+        ],
+    ),
+    "martingale": StrategyTemplate(
+        type="martingale",
+        name="马丁格尔策略",
+        description="亏损加仓策略，每次亏损后加倍投入，回本即止盈，风险极高",
+        default_params={
+            "baseAmount": 100,
+            "multiplier": 2.0,
+            "maxLevels": 5,
+            "takeProfitPct": 1.0,
+            "stopLossPct": 10.0,
+        },
+        param_schema=[
+            {"key": "baseAmount", "label": "基础金额", "type": "number", "default": 100, "required": True},
+            {"key": "multiplier", "label": "加仓倍数", "type": "number", "default": 2.0, "required": True},
+            {"key": "maxLevels", "label": "最大加仓层数", "type": "number", "default": 5, "required": True},
+            {"key": "takeProfitPct", "label": "止盈百分比", "type": "number", "default": 1.0, "required": True},
+            {"key": "stopLossPct", "label": "止损百分比", "type": "number", "default": 10.0, "required": True},
+        ],
+    ),
+    "dca": StrategyTemplate(
+        type="dca",
+        name="定投策略",
+        description="定期定额投资，支持智能定投（估值低时多投），适合长线积累",
+        default_params={
+            "investAmount": 100,
+            "interval": "daily",
+            "smartDCA": False,
+            "lowThreshold": 0.2,
+            "highMultiple": 1.5,
+        },
+        param_schema=[
+            {"key": "investAmount", "label": "每次投资金额", "type": "number", "default": 100, "required": True},
+            {"key": "interval", "label": "投资间隔", "type": "select", "default": "daily", "required": True, "options": ["daily", "weekly", "monthly"]},
+            {"key": "smartDCA", "label": "智能定投", "type": "boolean", "default": False, "required": False},
+            {"key": "lowThreshold", "label": "低估阈值(%)", "type": "number", "default": 0.2, "required": False},
+            {"key": "highMultiple", "label": "低估时倍数", "type": "number", "default": 1.5, "required": False},
+        ],
+    ),
+    "arbitrage": StrategyTemplate(
+        type="arbitrage",
+        name="套利策略",
+        description="期现套利/跨交易所价差套利基础框架",
+        default_params={
+            "arbitrageType": "spot_futures",
+            "minSpreadPct": 0.3,
+            "takeProfitPct": 0.1,
+            "maxPosition": 5000,
+            "hedgeRatio": 1.0,
+        },
+        param_schema=[
+            {"key": "arbitrageType", "label": "套利类型", "type": "select", "default": "spot_futures", "required": True, "options": ["spot_futures", "cross_exchange"]},
+            {"key": "minSpreadPct", "label": "最小价差(%)", "type": "number", "default": 0.3, "required": True},
+            {"key": "takeProfitPct", "label": "止盈(%)", "type": "number", "default": 0.1, "required": True},
+            {"key": "maxPosition", "label": "最大持仓金额", "type": "number", "default": 5000, "required": True},
+            {"key": "hedgeRatio", "label": "对冲比例", "type": "number", "default": 1.0, "required": True},
         ],
     ),
 }

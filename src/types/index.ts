@@ -763,3 +763,90 @@ export interface NotificationPreference {
   quiet_hours_end?: string;
   rate_limit_per_hour?: number;
 }
+
+// --- 复制跟随 ---
+export interface SignalSource {
+  id: string;
+  name: string;
+  owner_id: string;
+  owner_name: string;
+  visibility: 'public' | 'private';
+  symbols: string[];
+  direction: 'long' | 'short' | 'both';
+  default_stop_loss_pct: number;
+  default_take_profit_pct: number;
+  total_trades: number;
+  win_rate: number;
+  total_return_pct: number;
+  max_drawdown_pct: number;
+  subscriber_count: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface FollowConfig {
+  id: string;
+  source_id: string;
+  account_id: string;
+  mode: 'fixed' | 'ratio' | 'multiplier';
+  fixed_amount: number;
+  ratio_pct: number;
+  multiplier: number;
+  max_single_amount: number;
+  max_daily_follows: number;
+  sync_sl_tp: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+// --- 跨交易所套利 ---
+export interface ArbitrageOpportunity {
+  id: string;
+  symbol: string;
+  buy_exchange: string;
+  sell_exchange: string;
+  buy_price: number;
+  sell_price: number;
+  spread_pct: number;
+  estimated_profit: number;
+  detected_at: string;
+  status: 'active' | 'expired' | 'executed';
+}
+
+export interface SpreadHistory {
+  symbol: string;
+  exchange_a: string;
+  exchange_b: string;
+  timestamps: string[];
+  spreads: number[];
+}
+
+// --- API开放平台 ---
+export interface OpenApiKey {
+  id: string;
+  name: string;
+  key_prefix: string;
+  permissions: string[];
+  ip_whitelist: string[];
+  is_active: boolean;
+  last_used_at: string | null;
+  created_at: string;
+  expires_at: string | null;
+}
+
+// --- 高级策略模板 ---
+export interface MartingaleConfig {
+  base_amount: number;
+  multiplier: number;
+  max_layers: number;
+  take_profit_pct: number;
+  stop_loss_pct: number;
+}
+
+export interface DCAConfig {
+  symbol: string;
+  amount: number;
+  interval: 'daily' | 'weekly' | 'monthly';
+  smart_dca: boolean;
+  low_valuation_multiplier: number;
+}

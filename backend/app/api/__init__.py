@@ -24,6 +24,9 @@ from .performance import router as performance_router
 from .strategy_editor import router as strategy_editor_router
 from .strategy_market import router as strategy_market_router
 from .notifications_api import router as notifications_router
+from .copy_trade import router as copy_trade_router
+from .arbitrage import router as arbitrage_router
+from .open_api import router as open_api_router
 
 api_router = APIRouter(prefix="/api")
 
@@ -48,3 +51,6 @@ api_router.include_router(performance_router, tags=["performance"])
 api_router.include_router(strategy_editor_router, tags=["strategy-editor"])
 api_router.include_router(strategy_market_router, tags=["strategy-market"])
 api_router.include_router(notifications_router, tags=["notifications"])
+api_router.include_router(copy_trade_router, tags=["copy-trade"])
+api_router.include_router(arbitrage_router, tags=["arbitrage"])
+api_router.include_router(open_api_router, tags=["open-api"])
