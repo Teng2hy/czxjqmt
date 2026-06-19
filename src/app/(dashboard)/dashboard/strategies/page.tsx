@@ -250,7 +250,7 @@ export default function StrategiesPage() {
         title={<span style={{ color: '#e0e0e0' }}>版本管理 - {currentStrategy?.name}</span>}
         open={versionDrawerOpen}
         onClose={() => setVersionDrawerOpen(false)}
-        width={720}
+        size="large"
         styles={{ body: { background: '#0d1b2a' }, header: { background: '#0d1b2a', borderBottom: '1px solid rgba(255,255,255,0.08)' } }}
       >
         {currentStrategy && (
