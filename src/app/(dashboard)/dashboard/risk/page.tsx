@@ -282,7 +282,7 @@ export default function RiskPage() {
                     <>
                       <Alert
                         type={breakerStatus.is_paused ? 'error' : breakerLevel === 'alert' ? 'info' : 'warning'}
-                        message={breakerStatus.is_paused ? `交易已暂停: ${breakerStatus.pause_reason}` : `当前熔断级别: ${breakerInfo.text}`}
+                        title={breakerStatus.is_paused ? `交易已暂停: ${breakerStatus.pause_reason}` : `当前熔断级别: ${breakerInfo.text}`}
                         showIcon
                         style={{ marginBottom: 16 }}
                       />
@@ -339,7 +339,7 @@ export default function RiskPage() {
                 <div>
                   <Alert
                     type="warning"
-                    message="实盘交易需要满足所有前置条件"
+                    title="实盘交易需要满足所有前置条件"
                     description="启用实盘交易前，系统会自动检查所有安全条件。请确保风控配置完整、策略已测试。"
                     showIcon
                     style={{ marginBottom: 16 }}

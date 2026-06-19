@@ -257,7 +257,7 @@ export default function SettingsPage() {
       >
         <Alert
           type="warning"
-          message="实盘交易默认关闭"
+          title="实盘交易默认关闭"
           description="为保护资金安全，实盘交易功能默认关闭。开启前请确保已充分测试策略和风控规则。"
           showIcon
           style={{ marginBottom: 16 }}
@@ -354,7 +354,7 @@ export default function SettingsPage() {
           </Form.Item>
           <Alert
             type="info"
-            message="密钥将使用 AES-256-GCM 加密后存储，数据库中不会保存明文。"
+            title="密钥将使用 AES-256-GCM 加密后存储，数据库中不会保存明文。"
             showIcon
             style={{ marginTop: 8 }}
           />
