@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Card, Row, Col, Statistic, Table, Tag, Spin, Select, DatePicker, Button, Tabs, Modal, message } from 'antd';
+import { Card, Row, Col, Statistic, Table, Tag, Spin, Select, DatePicker, Button, Tabs, Modal, App } from 'antd';
 import {
   WalletOutlined,
   DollarOutlined,
@@ -67,6 +67,7 @@ interface LiveCheckItem {
 }
 
 export default function FundsPage() {
+  const { message } = App.useApp();
   const { preferences } = useTheme();
   const isDark = preferences.themeMode === 'dark';
   const { upColor, downColor } = useUpDownColors();

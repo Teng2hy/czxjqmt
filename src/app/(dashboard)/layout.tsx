@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ConfigProvider, theme, Layout, Menu, Badge, Tooltip, Drawer } from 'antd';
+import { ConfigProvider, theme, Layout, Menu, Badge, Tooltip, Drawer, App } from 'antd';
 import {
   DashboardOutlined,
   StockOutlined,
@@ -355,7 +355,7 @@ function ThemedConfigProvider({ children }: { children: React.ReactNode }) {
         },
       }}
     >
-      {children}
+      <App>{children}</App>
     </ConfigProvider>
   );
 }

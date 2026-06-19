@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, message, Row, Col, Statistic, Popconfirm } from 'antd';
+import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, Row, Col, Statistic, Popconfirm, App } from 'antd';
 import { PlusOutlined, ReloadOutlined, UndoOutlined } from '@ant-design/icons';
 import ReactEChartsCore from 'echarts-for-react/lib/core';
 import * as echarts from 'echarts/core';
@@ -22,6 +22,7 @@ interface PaperData {
 }
 
 export default function PaperPage() {
+  const { message } = App.useApp();
   const [data, setData] = useState<PaperData | null>(null);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);

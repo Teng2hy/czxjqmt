@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, message } from 'antd';
+import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, App } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import type { Exchange } from '@/types';
 import { get, post } from '@/lib/api-client';
@@ -9,6 +9,7 @@ import { get, post } from '@/lib/api-client';
 const { Title } = Typography;
 
 export default function ExchangesPage() {
+  const { message } = App.useApp();
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);

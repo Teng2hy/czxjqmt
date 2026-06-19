@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Card, Table, Button, Tag, Space, Statistic, Row, Col, Tabs, message, Alert, Progress,
+  Card, Table, Button, Tag, Space, Statistic, Row, Col, Tabs, Alert, Progress, App,
 } from 'antd';
 import {
   SwapOutlined, ReloadOutlined, ThunderboltOutlined, WarningOutlined,
@@ -49,6 +49,7 @@ const api = {
 };
 
 export default function ArbitragePage() {
+  const { message } = App.useApp();
   const [opportunities, setOpportunities] = useState<ArbitrageOpportunity[]>([]);
   const [comparisons, setComparisons] = useState<PriceComparison[]>([]);
   const [alerts, setAlerts] = useState<SpreadAlert[]>([]);

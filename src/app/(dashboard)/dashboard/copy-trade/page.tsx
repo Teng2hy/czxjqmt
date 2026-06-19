@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Card, Table, Button, Modal, Form, Input, Select, Tag, Space,
-  Statistic, Row, Col, Tabs, message, Popconfirm, Progress, Badge, Tooltip,
+  Statistic, Row, Col, Tabs, Popconfirm, Progress, Badge, Tooltip, App,
 } from 'antd';
 import {
   CopyOutlined, PlusOutlined, DeleteOutlined, UserOutlined,
@@ -69,6 +69,7 @@ const api = {
 };
 
 export default function CopyTradePage() {
+  const { message } = App.useApp();
   const { upColor, downColor } = useUpDownColors();
   const [sources, setSources] = useState<SignalSource[]>([]);
   const [followers, setFollowers] = useState<SignalFollower[]>([]);

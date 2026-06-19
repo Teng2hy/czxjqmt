@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  Card, Typography, Descriptions, Tag, Form, Input, Button, message,
-  Divider, Alert, Table, Modal, Space, Popconfirm, Badge, Tooltip, Select,
+  Card, Typography, Descriptions, Tag, Form, Input, Button,
+  Divider, Alert, Table, Modal, Space, Popconfirm, Badge, Tooltip, Select, App,
 } from 'antd';
 import {
   KeyOutlined, SafetyCertificateOutlined, DeleteOutlined,
@@ -36,6 +36,7 @@ interface ApiKeyInfo {
 }
 
 export default function SettingsPage() {
+  const { message } = App.useApp();
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(false);

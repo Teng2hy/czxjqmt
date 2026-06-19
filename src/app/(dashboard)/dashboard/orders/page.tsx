@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   Card, Table, Tag, Space, Typography, Select, Button,
-  Modal, Form, InputNumber, Input, Switch, message, Popconfirm,
+  Modal, Form, InputNumber, Input, Switch, Popconfirm, App,
   DatePicker, Tooltip, Badge,
 } from 'antd';
 import {
@@ -29,6 +29,7 @@ const statusMap: Record<string, { color: string; text: string }> = {
 };
 
 export default function OrdersPage() {
+  const { message } = App.useApp();
   const [orders, setOrders] = useState<Order[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);

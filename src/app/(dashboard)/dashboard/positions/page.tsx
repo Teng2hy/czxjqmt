@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   Card, Table, Tag, Space, Typography, Button, Row, Col, Statistic,
-  Select, message, Progress, Tooltip,
+  Select, Progress, Tooltip, App,
 } from 'antd';
 import { ReloadOutlined, SyncOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import type { Position, Account } from '@/types';
@@ -12,6 +12,7 @@ import { get, post } from '@/lib/api-client';
 const { Title, Text } = Typography;
 
 export default function PositionsPage() {
+  const { message } = App.useApp();
   const [positions, setPositions] = useState<Position[]>([]);
   const [loading, setLoading] = useState(true);
   const [accounts, setAccounts] = useState<Account[]>([]);

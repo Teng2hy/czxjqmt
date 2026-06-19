@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, message, Badge, Drawer, Descriptions, Tooltip } from 'antd';
+import { Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography, Badge, Drawer, Descriptions, Tooltip, App } from 'antd';
 import { PlusOutlined, ReloadOutlined, PlayCircleOutlined, PauseCircleOutlined, StopOutlined, HistoryOutlined, CheckCircleOutlined, RollbackOutlined } from '@ant-design/icons';
 import type { Strategy, StrategyType, StrategyVersion } from '@/types';
 import { get, post, patch } from '@/lib/api-client';
@@ -29,6 +29,7 @@ const typeMap: Record<StrategyType, string> = {
 };
 
 export default function StrategiesPage() {
+  const { message } = App.useApp();
   const [strategies, setStrategies] = useState<Strategy[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);

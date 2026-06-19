@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   Card, Table, Button, Modal, Form, Input, Select, Tag, Space, Typography,
-  message, Row, Col, Statistic, Descriptions, Drawer, Tabs, Spin,
+  App, Row, Col, Statistic, Descriptions, Drawer, Tabs, Spin,
 } from 'antd';
 import {
   LineChartOutlined, ReloadOutlined, EyeOutlined,
@@ -40,6 +40,7 @@ const strategyOptions: { value: StrategyType; label: string }[] = [
 ];
 
 export default function BacktestPage() {
+  const { message } = App.useApp();
   const [results, setResults] = useState<BacktestResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);

@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import {
   Card, Row, Col, Statistic, Table, Tag, Spin, Select, Button, Form, InputNumber,
-  Modal, message, Space, Divider, Badge, Tooltip, Radio,
+  Modal, Space, Divider, Badge, Tooltip, Radio, App,
 } from 'antd';
 import {
   ShoppingCartOutlined,
@@ -57,6 +57,7 @@ interface TickerData {
 }
 
 export default function TradingPage() {
+  const { message } = App.useApp();
   const { preferences } = useTheme();
   const isDark = preferences.themeMode === 'dark';
   const { upColor, downColor } = useUpDownColors();

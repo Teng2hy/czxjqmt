@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Card, Table, Tag, Button, Modal, Form, Input, Select, Space, Typography, message, Tabs, Descriptions, Alert, Switch, Popconfirm, Badge, Statistic } from 'antd';
+import { Card, Table, Tag, Button, Modal, Form, Input, Select, Space, Typography, Tabs, Descriptions, Alert, Switch, Popconfirm, Badge, Statistic, App } from 'antd';
 import { PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, ThunderboltOutlined, StopOutlined, CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
 import type { RiskRule, RiskEvent, CircuitBreakerStatus, LiveGuardChecklist } from '@/types';
 import { get, post } from '@/lib/api-client';
@@ -69,6 +69,7 @@ const RULE_TYPE_OPTIONS = [
 ];
 
 export default function RiskPage() {
+  const { message } = App.useApp();
   const [rules, setRules] = useState<RiskRule[]>([]);
   const [events, setEvents] = useState<RiskEvent[]>([]);
   const [breakerStatus, setBreakerStatus] = useState<CircuitBreakerStatus | null>(null);

@@ -11,7 +11,7 @@ import {
   Divider,
   Tag,
   Typography,
-  message,
+  App,
   Row,
   Col,
   Input,
@@ -29,6 +29,7 @@ import { PageWrapper } from '@/components/PageWrapper';
 const { Title, Text } = Typography;
 
 export default function AppearancePage() {
+  const { message } = App.useApp();
   const {
     preferences,
     setThemeMode,

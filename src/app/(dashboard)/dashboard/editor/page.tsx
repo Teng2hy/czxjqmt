@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Card, Button, Space, Input, Select, message, Tabs, Drawer, Tag, Modal, Form, Tooltip, Spin, Empty, Descriptions } from 'antd';
+import { Card, Button, Space, Input, Select, Tabs, Drawer, Tag, Modal, Form, Tooltip, Spin, Empty, Descriptions, App } from 'antd';
 import { SaveOutlined, PlayCircleOutlined, CheckCircleOutlined, PlusOutlined, HistoryOutlined, FolderOutlined, CodeOutlined, SettingOutlined, ReloadOutlined } from '@ant-design/icons';
 import dynamic from 'next/dynamic';
 import type { Strategy, StrategyType } from '@/types';
@@ -88,6 +88,7 @@ interface SandboxResult {
 }
 
 export default function StrategyEditorPage() {
+  const { message } = App.useApp();
   const [strategies, setStrategies] = useState<Strategy[]>([]);
   const [loading, setLoading] = useState(false);
   const [currentId, setCurrentId] = useState<string | null>(null);
